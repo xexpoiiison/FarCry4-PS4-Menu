@@ -8,8 +8,8 @@
 
 /*
  * The look: a hard-edged field kit. Flat near-black panel with a hard offset
- * shadow, a solid accent header with a condensed title, a strip of Kyrat
- * prayer-flag colours, numbered rows, a slanted selection bar, square check
+ * shadow, a solid accent header with a condensed title, numbered rows,
+ * a slanted selection bar, square check
  * boxes, notched sliders, PlayStation button glyphs and an info strip under
  * the panel. Sizes are 1920x1080 pixels at scale 1.
  */
@@ -17,8 +17,8 @@
 #define PANEL_MAX_W   620.0f
 #define PAD           20.0f
 #define NUMBER_W      30.0f   /* row number column */
-#define HEADER_H      68.0f
-#define FLAGS_H       5.0f
+#define HEADER_H      56.0f
+
 #define SECTION_H     36.0f
 #define FOOTER_H      40.0f
 #define VALUE_GAP     28.0f
@@ -31,7 +31,7 @@
 #define INFO_LINES    5
 #define SLIDE_IN      28.0f
 #define ROW_SLIDE     14.0f
-#define TITLE_SCALE   0.80f
+#define TITLE_SCALE   0.68f
 #define CAPS_TRACKING 1.4f
 
 #define DRAW_TITLE  "FC4 MENU"
@@ -407,11 +407,11 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
 
     /* Heights. */
     float header_h = HEADER_H * s;
-    float flags_h = FLAGS_H * s;
+
     float section_h = SECTION_H * s;
     float list_h = view->row_count * rh + 10.0f * s;
     float footer_h = FOOTER_H * s;
-    float panel_h = header_h + flags_h + section_h + list_h + footer_h;
+    float panel_h = header_h + section_h + list_h + footer_h;
     float total_h = panel_h + (info_lines ? INFO_GAP * s + info_h : 0.0f);
     float shadow_o = SHADOW_OFFSET * s;
 
@@ -441,43 +441,23 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
         outline(&p, x0, y0, width, panel_h, 1.0f * s, edge);
     }
 
-    /* Header: solid accent, condensed title, hatching and the credit. */
-    if (bg)
-        box(&p, x0, y0, width, header_h, a);
-    const float *title_c = bg ? header_ink : a;
+    /* Header: a thin accent line on top, condensed title and the credit. */
+    if (bg) {
+        box(&p, x0, y0, width, 3.0f * s, a);
+        box(&p, x0 + pad, y0 + header_h - 1.0f * s, content, 1.0f * s, hair);
+    }
+    const float *title_c = white;
     text_tracked(&p, FONT_TITLE, p.title_h, 1.0f * s, x0 + pad,
                  y0 + (header_h - p.title_h) * 0.5f + p.title_h * 0.04f, DRAW_TITLE, title_c);
     {
-        float credit_c[4], hatch[4];
-        with_alpha(credit_c, title_c, 0.72f);
-        with_alpha(hatch, title_c, 0.16f);
+        float credit_c[4];
+        with_alpha(credit_c, title_c, 0.65f);
         float cw = caps_width(&p, DRAW_CREDIT);
         caps(&p, right - cw, y0 + (header_h - p.caps_h) * 0.5f, DRAW_CREDIT, credit_c);
-        if (bg) {
-            float hx = right - cw - 18.0f * s;
-            for (int i = 0; i < 5; i++)
-                slanted(&p, hx - i * 11.0f * s - 5.0f * s, y0 + 16.0f * s, 5.0f * s,
-                        header_h - 32.0f * s, 9.0f * s, hatch);
-        }
-    }
-
-    /* Prayer flags: blue, white, red, green, yellow, twice across. */
-    float flags_y = y0 + header_h;
-    if (bg) {
-        static const float k_flags[5][3] = {
-            { 0.18f, 0.42f, 0.87f }, { 0.93f, 0.93f, 0.91f }, { 0.85f, 0.20f, 0.17f },
-            { 0.18f, 0.62f, 0.31f }, { 0.95f, 0.76f, 0.19f },
-        };
-        float seg = width / 10.0f;
-        for (int i = 0; i < 10; i++) {
-            float c[4];
-            set_color(c, k_flags[i % 5][0], k_flags[i % 5][1], k_flags[i % 5][2], 0.95f);
-            box(&p, x0 + i * seg, flags_y, seg + 0.5f * s, flags_h, c);
-        }
     }
 
     /* Section bar: where you are, and the position in it. */
-    float section_y = flags_y + flags_h;
+    float section_y = y0 + header_h;
     float section_text_y = section_y + (section_h - p.caps_h) * 0.5f + nudge;
     {
         char counter[24];
