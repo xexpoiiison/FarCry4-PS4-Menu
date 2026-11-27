@@ -17,6 +17,18 @@ The names come from the game's Lua script bindings: each handler is registered w
 | GivePlayerXP | `0x257C170` | `0x1909C70` | `(uint64 *id, uint amount, bool)` |
 | GiveSkillPoints | `0x2582B80` | `0x1904330` | `bool (uint64 *id, uint amount)` |
 | SetTimeScale | `0x2569600` | `0x14A3EB0` | `(object *, float)` |
+| GiveMedpacksToPlayer | `0x2580840` | `0x190B750` | `(uint64 *id, uint amount)` |
+| AddArmor | | `0x190BFA0` | `(uint64 *id, int amount)` |
+| GetPlayerPosition | | `0x18F0D20` | `(float out[4], uint64 *id)` |
+| SetPlayerPosition | | `0x18F0F60` | `(uint64 *id, const float vec[4])` |
+| GetTimeOfDay | | `0x18EB000` | `(float out[4])`: hour, minute, second |
+| SetTimeOfDay (offline) | `0x25697D0` | `0x14AD880` | `(clock *, h, m, s)` |
+| SetTimeOfDay (online) | | `0xB31520` | `(h, m, s)` |
+| UnlockAllSafeHouses | | `0x18F8570` | `()` |
+| UnlockAllShopItems | | `0x18F8BD0` | `(bool)` |
+
+`src/game.c` checks the first 32 bytes of each of these against the 1.08 eboot before it
+calls anything.
 
 ## Data
 
@@ -25,12 +37,33 @@ The names come from the game's Lua script bindings: each handler is registered w
 | God mode level | `[[[0x3753C80] + 0x30] + 0x68] + 0x34` |
 | Unlimited ammo | same block, `+ 0x38` |
 | Game speed (float) | `[[0x374E350] + 0x10] + 0x8AC` |
+| Game clock | `[0x374E350] + 0x10` |
 | Player count | `[0x36F7550] + 0x10` |
+| Online flag (chooses which SetTimeOfDay) | byte `[0x36C7528] + 8` |
+
+## Stubbed in the retail build
+
+| Script name | Why it is not in the menu |
+|---|---|
+| SetCraftingUnlockAll | the native is an empty function |
+| Debug draw functions | empty functions |
 
 ## Leads not used yet
 
 | Script name | Location |
 |---|---|
 | CheatSetAmmoToPlayer | handler `0x25809C0`, native `0x190AF30` |
-| GiveMedpacksToPlayer | handler `0x2580840`, native `0x190B750` |
-| SetTimeOfDay | handler `0x25697D0` |
+
+## UI (for the Flash renderer)
+
+| What | Address |
+|---|---|
+| UICreatePlayer(name, EntityId) | `0x19148E0` |
+| UILoadMovie(player, CPathID) | `0x1915330` |
+| UICreateElement(player, symbol) | `0x19154C0` |
+| UISetElementText(player, element, text) | `0x1915540` |
+| Screen factory (debug menu is type 8) | `0xE01860` |
+| Debug menu screen vtable | `0x352B7F0` (file values need `+ 0x400000`) |
+| Debug menu item fill | `0xEBE100` |
+| UI data: create object / set field | `0x68DC00` / `0x68DD60` |
+| UI data: set string / set number / append | `0x68E970` / `0x68E8B0` / `0x68EB90` |
