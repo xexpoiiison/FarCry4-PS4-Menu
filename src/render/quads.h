@@ -11,9 +11,11 @@
 
 #define QUADS_MAX 24576
 
+enum { QUAD_TOP_LEFT, QUAD_TOP_RIGHT, QUAD_BOTTOM_RIGHT, QUAD_BOTTOM_LEFT };
+
 typedef struct {
     float x0, y0, x1, y1;
-    uint8_t rgba[4];
+    uint8_t rgba[4][4]; /* a colour per corner, QUAD_* order */
 } Quad;
 
 typedef struct {

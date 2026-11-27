@@ -2,6 +2,7 @@
 #include "../src/fc4_features.h"
 #include "../src/menu/config.h"
 #include "../src/menu/menu.h"
+#include "../src/render/anim.h"
 #include "../src/render/drawlist.h"
 #include "../src/render/font.h"
 #include "../src/render/quads.h"
@@ -521,13 +522,13 @@ static void test_quads(void)
     for (int i = 0; i < text_quads; i++) {
         const Quad *q = &g_quads.quads[i];
         CHECK(q->x0 >= 99.0f && q->y0 >= 50.0f && q->y1 <= 50.0f + body->line_height + 0.01f);
-        CHECK(q->rgba[0] == 255);
-        if (q->rgba[3] < 255)
+        CHECK(q->rgba[QUAD_TOP_LEFT][0] == 255);
+        if (q->rgba[QUAD_TOP_LEFT][3] < 255)
             soft = true;
     }
     CHECK(soft);
     const Quad *r = &g_quads.quads[text_quads];
-    CHECK(r->x0 == 10.0f && r->x1 == 40.0f && r->rgba[3] == 128);
+    CHECK(r->x0 == 10.0f && r->x1 == 40.0f && r->rgba[QUAD_BOTTOM_RIGHT][3] == 128);
 
     quads_build(&list, 20.0f, 20.0f, &g_quads);
     CHECK(g_quads.quads[text_quads].x0 == 200.0f && g_quads.quads[text_quads].y1 == 1200.0f);
@@ -574,11 +575,11 @@ static void test_layout(void)
 
     MenuView view;
     menu_build_view(&g_state, &view);
-    draw_layout(&view, &theme, &metrics, &g_list);
+    draw_layout(&view, &theme, &metrics, NULL, &g_list);
     CHECK(g_list.visible);
     CHECK(g_list.count > 10 && g_list.count <= DRAW_MAX_COMMANDS);
     CHECK(find_text(&g_list, "FC4 Menu") != NULL);
-    CHECK(find_text(&g_list, "1/6") != NULL);
+    CHECK(find_text(&g_list, "1 / 6") != NULL);
     CHECK(find_text(&g_list, "Player") != NULL);
     CHECK(find_text(&g_list, "About") != NULL);
     CHECK(inside_screen(&g_list));
@@ -587,13 +588,13 @@ static void test_layout(void)
     bool highlight = false;
     for (int i = 0; i < g_list.count; i++) {
         const DrawCommand *c = &g_list.commands[i];
-        if (c->kind == DRAW_RECT && c->radius > 0.0f && c->color[3] > 0.91f &&
-            c->color[3] < 0.93f && c->h > metrics.row_height - 4.01f && c->h < metrics.row_height)
+        if (c->kind == DRAW_RECT && c->gradient == DRAW_GRADIENT_HORIZONTAL && c->radius > 0.0f &&
+            c->h > metrics.row_height - 4.01f && c->h < metrics.row_height)
             highlight = true;
     }
     CHECK(highlight);
-    CHECK(find_text(&g_list, "Created by") != NULL);
-    CHECK(find_text(&g_list, "[X] Select") != NULL);
+    CHECK(find_text(&g_list, "by XeX") != NULL);
+    CHECK(find_text(&g_list, "Select") != NULL);
 
     /* Labels sit left of their values, all on one row. */
     const DrawCommand *player = find_text(&g_list, "Player");
@@ -605,7 +606,7 @@ static void test_layout(void)
     press(MENU_BTN_DOWN);
     press(MENU_BTN_CROSS); /* World */
     menu_build_view(&g_state, &view);
-    draw_layout(&view, &theme, &metrics, &g_list);
+    draw_layout(&view, &theme, &metrics, NULL, &g_list);
     CHECK(find_text(&g_list, "Game speed") != NULL);
     CHECK(find_text(&g_list, "1.00x") != NULL);
     CHECK(count_kind(&g_list, DRAW_RECT) >= rects_root + 2);
@@ -614,7 +615,7 @@ static void test_layout(void)
     /* Without backgrounds only the highlight and value shapes are left. */
     int rects_world = count_kind(&g_list, DRAW_RECT);
     metrics.backgrounds = false;
-    draw_layout(&view, &theme, &metrics, &g_list);
+    draw_layout(&view, &theme, &metrics, NULL, &g_list);
     CHECK(count_kind(&g_list, DRAW_RECT) <= rects_world - 6);
     CHECK(find_text(&g_list, "Game speed") != NULL);
 
@@ -623,14 +624,65 @@ static void test_layout(void)
     theme.x = 1.0f;
     theme.y = 1.0f;
     theme.scale = 1.5f;
-    draw_layout(&view, &theme, &metrics, &g_list);
+    draw_layout(&view, &theme, &metrics, NULL, &g_list);
     CHECK(inside_screen(&g_list));
 
     /* Closed: nothing to draw. */
     view.open = false;
-    draw_layout(&view, &theme, &metrics, &g_list);
+    draw_layout(&view, &theme, &metrics, NULL, &g_list);
     CHECK(!g_list.visible);
     CHECK(g_list.count == 0);
+    menu_reset_defaults(features_root());
+}
+
+static void test_animation(void)
+{
+    start();
+    MenuView view;
+    menu_build_view(&g_state, &view);
+    static MenuAnimator animator;
+    animator_reset(&animator);
+
+    /* Opening: fades in over a few frames, then settles. */
+    CHECK(animator_step(&animator, &view, true, 1.0f / 60));
+    CHECK(animator.now.open > 0.0f && animator.now.open < 1.0f);
+    CHECK(animator.now.page < 1.0f);
+    for (int i = 0; i < 60; i++)
+        animator_step(&animator, &view, true, 1.0f / 60);
+    CHECK(animator.now.open == 1.0f && animator.now.page == 1.0f);
+    CHECK(animator.now.cursor == 0.0f);
+    CHECK(!animator_step(&animator, &view, true, 1.0f / 60));
+
+    /* Moving down: the bar glides from row 0 to row 1. */
+    press(MENU_BTN_DOWN);
+    menu_build_view(&g_state, &view);
+    CHECK(animator_step(&animator, &view, true, 1.0f / 60));
+    CHECK(animator.now.cursor > 0.0f && animator.now.cursor < 1.0f);
+    for (int i = 0; i < 60; i++)
+        animator_step(&animator, &view, true, 1.0f / 60);
+    CHECK(animator.now.cursor == 1.0f);
+
+    /* A layout mid-animation is still on screen and drawn. */
+    animator.now.open = 0.4f;
+    animator.now.cursor = 0.5f;
+    MenuTheme theme;
+    DrawMetrics metrics;
+    theme_and_metrics(&theme, &metrics);
+    draw_layout(&view, &theme, &metrics, &animator.now, &g_list);
+    CHECK(g_list.visible && g_list.count > 10);
+    CHECK(inside_screen(&g_list));
+
+    /* Closing: still drawn while it fades out, then gone. */
+    animator.now.open = 1.0f;
+    view.open = false;
+    animator_step(&animator, &view, false, 1.0f / 60);
+    draw_layout(&view, &theme, &metrics, &animator.now, &g_list);
+    CHECK(g_list.visible);
+    for (int i = 0; i < 60; i++)
+        animator_step(&animator, &view, false, 1.0f / 60);
+    CHECK(animator.now.open == 0.0f);
+    draw_layout(&view, &theme, &metrics, &animator.now, &g_list);
+    CHECK(!g_list.visible);
     menu_reset_defaults(features_root());
 }
 
@@ -702,6 +754,7 @@ int main(void)
     test_layout();
     test_next_layer();
     test_quads();
+    test_animation();
     test_fit_text();
     test_exchange();
 

@@ -9,6 +9,12 @@ The menu is drawn in-game as a panel, through the game engine's own debug render
 way Daybreak draws through BO3's draw commands. PS4 notifications are used only for short status
 messages, and as a fallback if in-game drawing is off on this build.
 
+
+![Main menu](docs/preview/1_root.png) ![World page](docs/preview/3_world_on.png)
+
+Screenshots come from `tools/preview/build.bat <folder>`, which renders the real
+layout and quads on a PC (MSVC).
+
 ## Menu
 
 ```
