@@ -449,7 +449,9 @@ static bool inside_screen(const DrawList *list, float char_width)
 {
     for (int i = 0; i < list->count; i++) {
         const DrawCommand *c = &list->commands[i];
-        float w = c->kind == DRAW_TEXT_LINE ? draw_text_width(c->text, char_width) : c->w;
+        float w = c->kind == DRAW_TEXT_LINE
+                      ? draw_text_width(c->text, c->size > 0.0f ? c->size : char_width)
+                      : c->w;
         if (c->x < -0.01f || c->y < -0.01f || c->x + w > DRAW_SCREEN_W + 0.01f ||
             c->y + c->h > DRAW_SCREEN_H + 0.01f)
             return false;
@@ -505,14 +507,44 @@ static void test_quads(void)
     list.commands[1].color[3] = 0.5f;
 
     quads_build(&list, 1.0f, 1.0f, &g_quads);
-    /* The rect first, then 'I': top bar, stem, bottom bar on columns 1..3. */
-    CHECK(g_quads.count == 1 + 5);
-    CHECK(g_quads.quads[0].x0 == 10.0f && g_quads.quads[0].x1 == 40.0f);
-    CHECK(g_quads.quads[0].rgba[0] == 255 && g_quads.quads[0].rgba[3] == 128);
-    CHECK(g_quads.quads[1].x0 == 102.0f && g_quads.quads[1].y0 == 58.0f);
+    /* In list order: 'I' (top bar, stem, bottom bar on columns 1..3), then the rect. */
+    CHECK(g_quads.count == 5 + 1);
+    CHECK(g_quads.quads[0].x0 == 102.0f && g_quads.quads[0].y0 == 58.0f);
+    CHECK(g_quads.quads[5].x0 == 10.0f && g_quads.quads[5].x1 == 40.0f);
+    CHECK(g_quads.quads[5].rgba[0] == 255 && g_quads.quads[5].rgba[3] == 128);
 
     quads_build(&list, 20.0f, 20.0f, &g_quads);
-    CHECK(g_quads.quads[0].x0 == 200.0f && g_quads.quads[0].y1 == 1200.0f);
+    CHECK(g_quads.quads[5].x0 == 200.0f && g_quads.quads[5].y1 == 1200.0f);
+
+    /* A rounded rect stays inside its box and narrows at the corners. */
+    list.commands[1].radius = 10.0f;
+    quads_build(&list, 1.0f, 1.0f, &g_quads);
+    CHECK(g_quads.count > 6);
+    bool narrowed = false;
+    for (int i = 5; i < g_quads.count; i++) {
+        const Quad *q = &g_quads.quads[i];
+        CHECK(q->x0 >= 10.0f - 0.01f && q->x1 <= 40.0f + 0.01f);
+        CHECK(q->y0 >= 20.0f - 0.01f && q->y1 <= 60.0f + 0.01f);
+        if (q->x0 > 10.5f)
+            narrowed = true;
+    }
+    CHECK(narrowed);
+
+    /* An outline leaves the middle empty. */
+    list.commands[1].radius = 0.0f;
+    list.commands[1].line = 2.0f;
+    quads_build(&list, 1.0f, 1.0f, &g_quads);
+    for (int i = 5; i < g_quads.count; i++) {
+        const Quad *q = &g_quads.quads[i];
+        bool covers_centre = q->x0 < 25.0f && q->x1 > 25.0f && q->y0 < 40.0f && q->y1 > 40.0f;
+        CHECK(!covers_centre);
+    }
+
+    /* Sized text starts at its y. */
+    list.commands[0].size = 24.0f;
+    list.commands[1].line = 0.0f;
+    quads_build(&list, 1.0f, 1.0f, &g_quads);
+    CHECK(g_quads.quads[0].x0 == 104.0f && g_quads.quads[0].y0 == 50.0f);
 
     list.visible = false;
     quads_build(&list, 1.0f, 1.0f, &g_quads);
@@ -539,15 +571,17 @@ static void test_layout(void)
     CHECK(find_text(&g_list, "About") != NULL);
     CHECK(inside_screen(&g_list, metrics.char_width * theme.scale));
 
-    /* The selected row gets a highlight one row tall. */
+    /* The selected row gets a rounded accent bar, a little shorter than the row. */
     bool highlight = false;
     for (int i = 0; i < g_list.count; i++) {
         const DrawCommand *c = &g_list.commands[i];
-        if (c->kind == DRAW_RECT && c->color[3] > 0.29f && c->color[3] < 0.31f &&
-            c->h > metrics.row_height - 0.01f && c->h < metrics.row_height + 0.01f)
+        if (c->kind == DRAW_RECT && c->radius > 0.0f && c->color[3] > 0.89f &&
+            c->color[3] < 0.91f && c->h > metrics.row_height - 4.01f && c->h < metrics.row_height)
             highlight = true;
     }
     CHECK(highlight);
+    CHECK(find_text(&g_list, "Created by") != NULL);
+    CHECK(find_text(&g_list, "[X] Select") != NULL);
 
     /* Labels sit left of their values, all on one row. */
     const DrawCommand *player = find_text(&g_list, "Player");
@@ -566,9 +600,10 @@ static void test_layout(void)
     CHECK(inside_screen(&g_list, metrics.char_width * theme.scale));
 
     /* Without backgrounds only the highlight and value shapes are left. */
+    int rects_world = count_kind(&g_list, DRAW_RECT);
     metrics.backgrounds = false;
     draw_layout(&view, &theme, &metrics, &g_list);
-    CHECK(count_kind(&g_list, DRAW_RECT) < rects_root + 2);
+    CHECK(count_kind(&g_list, DRAW_RECT) <= rects_world - 6);
     CHECK(find_text(&g_list, "Game speed") != NULL);
 
     /* Pushed into the corner at full scale, it still fits on screen. */

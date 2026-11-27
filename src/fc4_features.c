@@ -43,7 +43,7 @@ static bool  s_autosave = true;
 static int   s_accent;
 static float s_custom_r = 255.0f, s_custom_g = 255.0f, s_custom_b = 255.0f;
 static float s_opacity = 85.0f;
-static float s_pos_x = 6.0f, s_pos_y = 14.0f;
+static float s_pos_x = 66.0f, s_pos_y = 10.0f;
 static float s_scale = 100.0f;
 
 static int   s_renderer = RENDER_GAME;
@@ -74,13 +74,17 @@ static const uint32_t k_combo_masks[] = {
     MENU_BTN_L1 | MENU_BTN_SQUARE,
 };
 
-#define ACCENT_CUSTOM 5
+#define ACCENT_RAINBOW 8
+#define ACCENT_CUSTOM  9
+#define RAINBOW_TICKS  360 /* one trip round the colour wheel, about 6 s */
 static const char *const k_accent_names[] = {
-    "Kyrat Orange", "Pagan Red", "Golden Path", "Himalaya Blue", "Shangri-La Violet", "Custom",
+    "DayBreak", "Cyan", "Red", "Green", "Purple", "Gold", "Pink", "White", "Rainbow", "Custom",
 };
 static const uint8_t k_accent_rgb[][3] = {
-    { 240, 128, 32 }, { 200, 32, 40 }, { 230, 180, 40 }, { 60, 150, 230 }, { 150, 90, 200 },
+    { 245, 133, 36 }, { 0, 171, 255 }, { 219, 31, 31 }, { 41, 199, 69 },
+    { 140, 61, 230 }, { 255, 181, 0 }, { 255, 79, 171 }, { 219, 219, 219 },
 };
+static int s_rainbow_tick;
 
 /* ---- Helpers ------------------------------------------------------------ */
 
@@ -392,9 +396,9 @@ static MenuItem k_theme_items[] = {
     { .kind = ITEM_SLIDER, .label = "Panel opacity", .key = "theme.opacity", .value = &s_opacity,
       .min = 20, .max = 100, .step = 5, .value_default = 85, .format = "%.0f%%" },
     { .kind = ITEM_SLIDER, .label = "Position X", .key = "theme.x", .value = &s_pos_x,
-      .min = 0, .max = 70, .step = 1, .value_default = 6, .format = "%.0f%%" },
+      .min = 0, .max = 100, .step = 1, .value_default = 66, .format = "%.0f%%" },
     { .kind = ITEM_SLIDER, .label = "Position Y", .key = "theme.y", .value = &s_pos_y,
-      .min = 0, .max = 70, .step = 1, .value_default = 14, .format = "%.0f%%" },
+      .min = 0, .max = 100, .step = 1, .value_default = 10, .format = "%.0f%%" },
     { .kind = ITEM_SLIDER, .label = "Scale", .key = "theme.scale", .value = &s_scale,
       .min = 50, .max = 150, .step = 5, .value_default = 100, .format = "%.0f%%" },
 };
@@ -474,7 +478,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.4" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.5" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -563,6 +567,7 @@ static void apply_persistent(void)
 
 void features_tick(MenuState *state)
 {
+    s_rainbow_tick = (s_rainbow_tick + 1) % RAINBOW_TICKS;
     /* Show the real clock each time the menu opens, unless the user froze it. */
     if (state->open && !s_was_open && !s_freeze_time)
         read_game_time();
@@ -583,7 +588,20 @@ bool features_block_sticks(void)
 
 void features_theme(MenuTheme *theme)
 {
-    if (s_accent >= 0 && s_accent < ACCENT_CUSTOM) {
+    if (s_accent == ACCENT_RAINBOW) {
+        /* Hue wheel: six segments, each ramping one channel. */
+        int segment = s_rainbow_tick * 6 / RAINBOW_TICKS;
+        int ramp = (s_rainbow_tick * 6 % RAINBOW_TICKS) * 255 / RAINBOW_TICKS;
+        uint8_t up = (uint8_t)ramp, down = (uint8_t)(255 - ramp);
+        static const uint8_t k_full = 255, k_none = 0;
+        uint8_t rgb[6][3] = {
+            { k_full, up, k_none }, { down, k_full, k_none }, { k_none, k_full, up },
+            { k_none, down, k_full }, { up, k_none, k_full }, { k_full, k_none, down },
+        };
+        theme->accent_r = rgb[segment % 6][0];
+        theme->accent_g = rgb[segment % 6][1];
+        theme->accent_b = rgb[segment % 6][2];
+    } else if (s_accent >= 0 && s_accent < ACCENT_RAINBOW) {
         theme->accent_r = k_accent_rgb[s_accent][0];
         theme->accent_g = k_accent_rgb[s_accent][1];
         theme->accent_b = k_accent_rgb[s_accent][2];

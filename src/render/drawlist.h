@@ -17,8 +17,12 @@
 #define DRAW_SCREEN_W 1920.0f
 #define DRAW_SCREEN_H 1080.0f
 
-#define DRAW_MAX_COMMANDS 160
+#define DRAW_MAX_COMMANDS 224
 #define DRAW_TEXT 96
+
+#define DRAW_ROUND_TOP    1u
+#define DRAW_ROUND_BOTTOM 2u
+#define DRAW_ROUND_ALL    3u
 
 typedef enum {
     DRAW_RECT,
@@ -29,6 +33,10 @@ typedef struct {
     DrawKind kind;
     float x, y, w, h;   /* top-left corner and size; text uses x, y only */
     float color[4];     /* r, g, b, a in 0..1 */
+    float radius;       /* rects: rounded corner radius, 0 for square */
+    float line;         /* rects: outline thickness, 0 for filled */
+    uint8_t corners;    /* rects: which corners the radius rounds, DRAW_ROUND_* */
+    float size;         /* text: letter width; 0 uses the list's char_w, centred in row_h */
     char text[DRAW_TEXT];
 } DrawCommand;
 

@@ -19,7 +19,7 @@ World      Game speed 0.10x-3.00x, Time of day (15-minute steps), Freeze time,
            Use current game time, Dawn / Noon / Dusk / Midnight
 Teleport   Current position, 5 slots (Save / Teleport), Height change -100 to +500 m
 Unlocks    All safe houses, all shop items (hold Cross to confirm)
-Settings   Appearance  accent color (5 presets or custom RGB), opacity, position, scale
+Settings   Appearance  accent color (8 presets, Rainbow or custom RGB), opacity, position, scale
            Display     draw with (game / notifications / both), text mode, coordinates,
                        panel background, letter width, row height, text offset
            Controls    open combo, hold player still while open, visible rows (5-12)

@@ -2,6 +2,30 @@
 
 #include "font5x7.h"
 
+/* Rounded corners are drawn as horizontal strips, this many per corner. */
+#define CORNER_STRIPS 8
+
+/* sqrt without libm: a few Newton steps are plenty for pixel positions. */
+static float root(float value)
+{
+    if (value <= 0.0f)
+        return 0.0f;
+    float guess = value > 1.0f ? value : 1.0f;
+    for (int i = 0; i < 12; i++)
+        guess = 0.5f * (guess + value / guess);
+    return guess;
+}
+
+/* How far a corner of radius r pulls in at distance d above its centre line. */
+static float corner_inset(float r, float d)
+{
+    if (r <= 0.0f || d <= 0.0f)
+        return 0.0f;
+    if (d >= r)
+        return r;
+    return r - root(r * r - d * d);
+}
+
 static uint8_t to_byte(float value)
 {
     if (value <= 0.0f)
@@ -25,15 +49,111 @@ static void add(QuadList *out, float x0, float y0, float x1, float y1, const uin
         quad->rgba[i] = rgba[i];
 }
 
-/* Text starts at (x, y), the top of its row, and is centred in a row of row_h. */
+typedef struct {
+    float x0, y0, x1, y1;
+    float top, bottom; /* corner radius along the top and bottom edges */
+} Box;
+
+/* Left and right inset of box b at height y (0 inside the straight part). */
+static float box_inset(const Box *b, float y)
+{
+    if (y < b->y0 + b->top)
+        return corner_inset(b->top, b->y0 + b->top - y);
+    if (y > b->y1 - b->bottom)
+        return corner_inset(b->bottom, y - (b->y1 - b->bottom));
+    return 0.0f;
+}
+
+/* One horizontal strip of the shape: the outer span minus the inner one, if any. */
+static void add_strip(QuadList *out, const Box *outer, const Box *inner, float y0, float y1,
+                      const uint8_t rgba[4], float sx, float sy)
+{
+    float y = 0.5f * (y0 + y1);
+    float oi = box_inset(outer, y);
+    float left = outer->x0 + oi, right = outer->x1 - oi;
+    if (!inner || y <= inner->y0 || y >= inner->y1) {
+        add(out, left, y0, right, y1, rgba, sx, sy);
+        return;
+    }
+    float ii = box_inset(inner, y);
+    add(out, left, y0, inner->x0 + ii, y1, rgba, sx, sy);
+    add(out, inner->x1 - ii, y0, right, y1, rgba, sx, sy);
+}
+
+static void add_rect(QuadList *out, const DrawCommand *command, const uint8_t rgba[4], float sx,
+                     float sy)
+{
+    float w = command->w, h = command->h;
+    float r = command->radius;
+    if (r > w * 0.5f)
+        r = w * 0.5f;
+    if (r > h * 0.5f)
+        r = h * 0.5f;
+    if (r < 1.0f)
+        r = 0.0f;
+    uint8_t corners = command->corners ? command->corners : DRAW_ROUND_ALL;
+
+    Box outer = { command->x, command->y, command->x + w, command->y + h,
+                  (corners & DRAW_ROUND_TOP) ? r : 0.0f, (corners & DRAW_ROUND_BOTTOM) ? r : 0.0f };
+
+    Box inner_box, *inner = NULL;
+    float t = command->line;
+    if (t > 0.0f && 2.0f * t < w && 2.0f * t < h) {
+        float ir = r - t > 0.0f ? r - t : 0.0f;
+        inner_box = (Box){ outer.x0 + t, outer.y0 + t, outer.x1 - t, outer.y1 - t,
+                           outer.top > 0.0f ? ir : 0.0f, outer.bottom > 0.0f ? ir : 0.0f };
+        inner = &inner_box;
+    }
+
+    if (r <= 0.0f && !inner) {
+        add(out, outer.x0, outer.y0, outer.x1, outer.y1, rgba, sx, sy);
+        return;
+    }
+
+    /* Top band (corners, and the top edge of an outline). */
+    float top_band = outer.top > 0.0f ? outer.top : 0.0f;
+    if (inner && inner->y0 - outer.y0 > top_band)
+        top_band = inner->y0 - outer.y0;
+    float bottom_band = outer.bottom > 0.0f ? outer.bottom : 0.0f;
+    if (inner && outer.y1 - inner->y1 > bottom_band)
+        bottom_band = outer.y1 - inner->y1;
+
+    if (top_band > 0.0f) {
+        if (outer.top > 0.0f) {
+            float step = top_band / CORNER_STRIPS;
+            for (int i = 0; i < CORNER_STRIPS; i++)
+                add_strip(out, &outer, inner, outer.y0 + i * step, outer.y0 + (i + 1) * step, rgba,
+                          sx, sy);
+        } else {
+            add_strip(out, &outer, inner, outer.y0, outer.y0 + top_band, rgba, sx, sy);
+        }
+    }
+    float mid0 = outer.y0 + top_band, mid1 = outer.y1 - bottom_band;
+    if (mid1 > mid0)
+        add_strip(out, &outer, inner, mid0, mid1, rgba, sx, sy);
+    if (bottom_band > 0.0f) {
+        if (outer.bottom > 0.0f) {
+            float step = bottom_band / CORNER_STRIPS;
+            for (int i = 0; i < CORNER_STRIPS; i++)
+                add_strip(out, &outer, inner, mid1 + i * step, mid1 + (i + 1) * step, rgba, sx,
+                          sy);
+        } else {
+            add_strip(out, &outer, inner, mid1, outer.y1, rgba, sx, sy);
+        }
+    }
+}
+
+/* Text without its own size is centred in a row of row_h; sized text starts at y. */
 static void add_text(QuadList *out, const DrawCommand *command, float char_w, float row_h,
                      const uint8_t rgba[4], float sx, float sy)
 {
-    float pixel = char_w / FONT_ADVANCE;
-    float top = command->y + (row_h - FONT_ROWS * pixel) * 0.5f;
+    float advance = command->size > 0.0f ? command->size : char_w;
+    float pixel = advance / FONT_ADVANCE;
+    float top = command->size > 0.0f ? command->y
+                                     : command->y + (row_h - FONT_ROWS * pixel) * 0.5f;
     float left = command->x;
 
-    for (const char *c = command->text; *c; c++, left += char_w) {
+    for (const char *c = command->text; *c; c++, left += advance) {
         if (*c == ' ')
             continue;
         const uint8_t *glyph = font_glyph(*c);
@@ -61,17 +181,14 @@ void quads_build(const DrawList *list, float scale_x, float scale_y, QuadList *o
     if (!list->visible)
         return;
 
-    /* Rectangles first so the text lands on top. */
-    for (int pass = 0; pass < 2; pass++) {
-        for (int i = 0; i < list->count; i++) {
-            const DrawCommand *command = &list->commands[i];
-            uint8_t rgba[4] = { to_byte(command->color[0]), to_byte(command->color[1]),
-                                to_byte(command->color[2]), to_byte(command->color[3]) };
-            if (pass == 0 && command->kind == DRAW_RECT)
-                add(out, command->x, command->y, command->x + command->w, command->y + command->h,
-                    rgba, scale_x, scale_y);
-            else if (pass == 1 && command->kind == DRAW_TEXT_LINE)
-                add_text(out, command, list->char_w, list->row_h, rgba, scale_x, scale_y);
-        }
+    /* In list order, so later shapes and text land on top of earlier ones. */
+    for (int i = 0; i < list->count; i++) {
+        const DrawCommand *command = &list->commands[i];
+        uint8_t rgba[4] = { to_byte(command->color[0]), to_byte(command->color[1]),
+                            to_byte(command->color[2]), to_byte(command->color[3]) };
+        if (command->kind == DRAW_RECT)
+            add_rect(out, command, rgba, scale_x, scale_y);
+        else if (command->kind == DRAW_TEXT_LINE)
+            add_text(out, command, list->char_w, list->row_h, rgba, scale_x, scale_y);
     }
 }
