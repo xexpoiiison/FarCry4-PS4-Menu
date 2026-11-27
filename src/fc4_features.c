@@ -512,8 +512,7 @@ const char *features_cycle_draw_setup(MenuState *state)
     s_coords = setup % 3;
     state->revision++;
     state->dirty = true;
-    snprintf(message, sizeof(message), "FC4 Menu draw setup %d/%d
-%s, %s", setup + 1, DRAW_SETUPS,
+    snprintf(message, sizeof(message), "FC4 Menu draw setup %d/%d\n%s, %s", setup + 1, DRAW_SETUPS,
              k_text_mode_names[s_text_mode], k_coords_names[s_coords]);
     return message;
 }
