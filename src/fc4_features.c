@@ -46,7 +46,7 @@ static float s_opacity = 85.0f;
 static float s_pos_x = 6.0f, s_pos_y = 14.0f;
 static float s_scale = 100.0f;
 
-static int   s_renderer = RENDER_BOTH;
+static int   s_renderer = RENDER_GAME;
 static int   s_text_mode = TEXT_SCREEN;
 static int   s_coords = COORDS_1080P;
 static int   s_shape_mode = 1;
@@ -412,6 +412,8 @@ static MenuItem k_controls_items[] = {
 static Menu k_controls = { "Controls", k_controls_items, COUNT_OF(k_controls_items) };
 
 static const char *const k_renderer_names[] = { "Game + notifications", "Game only", "Notifications only" };
+
+#define DRAW_SETUPS 9 /* every Text mode with every Coordinates choice */
 static const char *const k_text_mode_names[] = { "Screen", "Screen (HUD)", "World" };
 static const char *const k_coords_names[] = { "1920 x 1080", "1280 x 720", "0 to 1" };
 static const char *const k_shape_mode_names[] = { "A", "B" };
@@ -431,7 +433,7 @@ void features_set_draw_status(const char *status)
 
 static MenuItem k_display_items[] = {
     { .kind = ITEM_INFO, .label = "In-game drawing", .describe = describe_draw_status },
-    { .kind = ITEM_LIST, .label = "Draw with", .key = "display.renderer", .index = &s_renderer,
+    { .kind = ITEM_LIST, .label = "Draw with", .key = "display.draw_with", .index = &s_renderer,
       .options = k_renderer_names, .option_count = COUNT_OF(k_renderer_names),
       .help = "Pick Game only once the menu shows on screen" },
     { .kind = ITEM_LIST, .label = "Text mode", .key = "display.text_mode", .index = &s_text_mode,
@@ -501,6 +503,20 @@ Menu *features_root(void)
 }
 
 /* ---- Lifetime ----------------------------------------------------------- */
+
+const char *features_cycle_draw_setup(MenuState *state)
+{
+    static char message[96];
+    int setup = (s_text_mode * 3 + s_coords + 1) % DRAW_SETUPS;
+    s_text_mode = setup / 3;
+    s_coords = setup % 3;
+    state->revision++;
+    state->dirty = true;
+    snprintf(message, sizeof(message), "FC4 Menu draw setup %d/%d
+%s, %s", setup + 1, DRAW_SETUPS,
+             k_text_mode_names[s_text_mode], k_coords_names[s_coords]);
+    return message;
+}
 
 void features_init(MenuState *state, const char *config_path)
 {

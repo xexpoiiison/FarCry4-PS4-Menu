@@ -6,8 +6,8 @@ Status: it builds, and the menu logic and layout pass 137 host tests. It has **n
 console yet**.
 
 The menu is drawn in-game as a panel, through the game engine's own debug renderer, the same
-way Daybreak draws through BO3's draw commands. PS4 notifications also show it, as a fallback,
-until you confirm the panel shows (see [First run](#first-run)).
+way Daybreak draws through BO3's draw commands. PS4 notifications are used only for short status
+messages, and as a fallback if in-game drawing is off on this build.
 
 ## Menu
 
@@ -47,6 +47,7 @@ Crafting "unlock all" is not included: the retail build ships that function as a
 | Square | Reset the item to its default |
 | Circle | Back; closes the menu at the top level |
 | Triangle | Back to the main menu |
+| Touchpad | Next draw setup (see First run) |
 | Options | Close |
 
 The game ignores your buttons while the menu is open. Turn on "Hold player still while open"
@@ -72,20 +73,17 @@ At launch the plugin compares code bytes against 1.08 and refuses to run on any 
 
 ## First run
 
-The engine draws with settings that can only be confirmed on a console, so the first run
-starts with both the panel and notifications on.
+How the engine wants its screen coordinates can only be confirmed on a console, so there are
+nine draw setups to try.
 
-1. Open the menu in a single-player save. Notifications show it either way.
-2. Go to **Settings > Display**. "In-game drawing" should say **Ready**. If it says Off, the
-   reason is shown and only notifications work.
-3. If no panel shows, change **Text mode** (Screen, Screen (HUD), World) and then
-   **Coordinates** (1920 x 1080, 1280 x 720, 0 to 1) until text shows where it should.
-4. If the text shows but the background does not, try the other **Background mode**.
-5. Use **Letter width** until the values line up on the right, and **Text offset** to centre
-   text in its row.
-6. Set **Draw with** to **Game only**. Settings save automatically.
+1. Open the menu in a single-player save.
+2. If no panel shows, press the **touchpad** while the menu is open. Each press moves to the next
+   draw setup and shows a short notification such as "draw setup 2/9, Screen, 1280 x 720".
+3. Stop when the panel shows in the right place. The setup saves automatically.
+4. Fine-tune it in **Settings > Display**: Background mode if the dark background is missing,
+   Letter width so values line up on the right, Text offset to centre text in its row.
 
-Report which Text mode, Coordinates and Background mode worked, so they can become the defaults.
+Report which setup worked, so it can become the default.
 
 ## Build
 

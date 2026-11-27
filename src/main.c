@@ -40,6 +40,7 @@ typedef int32_t (*PadReadState_t)(int32_t handle, OrbisPadData *data);
 static PadReadState_t g_pad_original;
 static volatile uint64_t *g_pad_slot;
 static int g_hooked;
+static uint32_t g_last_buttons;
 static MenuState g_menu;
 
 static const struct {
@@ -80,7 +81,14 @@ static int32_t pad_read_state_hook(int32_t handle, OrbisPadData *data)
     if (result != 0 || !data)
         return result;
 
-    bool consumed = menu_update(&g_menu, to_menu_buttons(data->buttons));
+    uint32_t buttons = to_menu_buttons(data->buttons);
+    bool was_open = g_menu.open;
+    bool consumed = menu_update(&g_menu, buttons);
+
+    uint32_t pressed = buttons & ~g_last_buttons;
+    g_last_buttons = buttons;
+    if (was_open && g_menu.open && pressed == MENU_BTN_TOUCHPAD && buttons == MENU_BTN_TOUCHPAD)
+        render_message(features_cycle_draw_setup(&g_menu));
     features_tick(&g_menu);
 
     MenuTheme theme;

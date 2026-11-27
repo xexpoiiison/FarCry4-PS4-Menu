@@ -457,13 +457,29 @@ static bool inside_screen(const DrawList *list, float char_width)
 
 static DrawList g_list;
 
+static void test_draw_setup_cycle(void)
+{
+    start();
+    MenuTheme theme;
+    features_theme(&theme);
+    int text = theme.text_mode, coords = theme.coords;
+    const char *message = features_cycle_draw_setup(&g_state);
+    CHECK(strstr(message, "2/9") != NULL);
+    features_theme(&theme);
+    CHECK(theme.text_mode == text && theme.coords == coords + 1);
+    for (int i = 0; i < 8; i++)
+        features_cycle_draw_setup(&g_state);
+    features_theme(&theme);
+    CHECK(theme.text_mode == text && theme.coords == coords);
+}
+
 static void test_layout(void)
 {
     start();
     MenuTheme theme;
     DrawMetrics metrics;
     theme_and_metrics(&theme, &metrics);
-    CHECK(theme.renderer == RENDER_BOTH);
+    CHECK(theme.renderer == RENDER_GAME);
     CHECK(theme.backgrounds);
 
     MenuView view;
@@ -591,6 +607,7 @@ int main(void)
     test_text_output();
     test_visible_rows();
     test_layout();
+    test_draw_setup_cycle();
     test_fit_text();
     test_exchange();
 

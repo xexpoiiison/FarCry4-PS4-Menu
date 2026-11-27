@@ -34,6 +34,10 @@ typedef struct {
 /* Shown under Settings > Display, e.g. "Ready" or why in-game drawing is off. */
 void features_set_draw_status(const char *status);
 
+/* Touchpad while the menu is open: steps Text mode and Coordinates together, so
+ * the panel can be found without seeing the menu. Returns a short status line. */
+const char *features_cycle_draw_setup(MenuState *state);
+
 /* Builds the tree, loads saved settings from config_path (if any) and initialises state. */
 void features_init(MenuState *state, const char *config_path);
 
