@@ -17,16 +17,16 @@ OBJECTS := $(patsubst src/%.c,$(BUILD)/ps4/%.o,$(SOURCES))
 
 CFLAGS  := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -Wall -Werror \
            -D__USE_PRINTF__ -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include \
-           -I$(GH_SDK)/include -Isrc
+           -I$(GH_SDK)/include -iquote src
 LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x -e _init --eh-frame-hdr \
            -L$(TOOLCHAIN)/lib -L$(GH_SDK) \
            -lSceLibcInternal -lGoldHEN_Hook -lkernel -lSceSysmodule
 
 # Everything that does not touch the console, plus a fake game layer.
-TEST_SOURCES := tests/test_menu.c tests/game_fake.c src/features.c \
+TEST_SOURCES := tests/test_menu.c tests/game_fake.c src/fc4_features.c \
                 $(wildcard src/menu/*.c) src/render/render_text.c
 TEST_FLAGS   := -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
-                -fno-omit-frame-pointer -Isrc
+                -fno-omit-frame-pointer -iquote src
 
 all: $(BIN)/$(TARGET).prx
 

@@ -1,5 +1,5 @@
 /* The menu tree, the settings it saves, and what each item does in the game. */
-#include "features.h"
+#include "fc4_features.h"
 #include "game.h"
 #include "menu/config.h"
 

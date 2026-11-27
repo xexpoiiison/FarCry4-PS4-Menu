@@ -1,5 +1,5 @@
 /* GoldHEN plugin entry point for the Far Cry 4 menu. */
-#include "features.h"
+#include "fc4_features.h"
 #include "game.h"
 #include "menu/menu.h"
 #include "render/render.h"

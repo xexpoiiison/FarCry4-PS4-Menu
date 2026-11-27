@@ -5,7 +5,7 @@
  */
 #pragma once
 
-#include "../features.h"
+#include "../fc4_features.h"
 #include "../menu/menu.h"
 
 /* Call once per controller sample. Redraws only when the view changes. */

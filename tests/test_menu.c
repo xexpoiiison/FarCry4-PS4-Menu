@@ -1,5 +1,5 @@
 /* Host tests for the menu engine, the menu tree, config files and text output. */
-#include "../src/features.h"
+#include "../src/fc4_features.h"
 #include "../src/menu/config.h"
 #include "../src/menu/menu.h"
 #include "../src/render/render_text.h"
