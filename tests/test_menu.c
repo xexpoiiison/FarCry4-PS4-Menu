@@ -647,7 +647,7 @@ static void test_fit_text(void)
     CHECK(strlen(out) == sizeof(out) - 1);
     draw_fit_text(NULL, 5, out, sizeof(out));
     CHECK(out[0] == '\0');
-    CHECK(draw_text_width("abcd", 10.0f) > 39.9f);
+    CHECK(draw_text_width("abcd", FONT_BODY, 21.0f) > draw_text_width("ab", FONT_BODY, 21.0f));
 }
 
 static DrawExchange g_exchange;
