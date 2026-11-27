@@ -47,6 +47,24 @@ calls anything.
 |---|---|
 | SetCraftingUnlockAll | the native is an empty function |
 | Debug draw functions | empty functions |
+| DrawTextToScreen (`0x259CC90`), DrawFixedTextToScreen (`0x259C530`) | both call the empty `0x18DD1F0` |
+
+## Display
+
+| What | Value |
+|---|---|
+| Buffer setup | `0x7C0B00`: 2 buffers, `sceVideoOutSetBufferAttribute(attr, 0x88000000, 0, 0, w, h, w)` |
+| Pixel format | `0x88000000`, 10-bit A2R10G10B10 sRGB |
+| Tiling | mode 0 (tiled), so CPU drawing needs a GPU tiling layout |
+| Present | `sceGnmSubmitAndFlipCommandBuffers`, called from `0x1C0ADA0` |
+
+## HUD text
+
+| What | Notes |
+|---|---|
+| ShowTutorialBox handler `0x25738E0` | native `0x19167A0` → `0x10477F0`; takes a key, two string-table IDs, a reference ID and a callback name |
+| String table lookup | `0x6E0560(out, table [0x36F5B48], id, ...)`; text comes from IDs, not raw strings |
+| HUD movies named in the eboot | `ui\singleplayer\hud\tutorial\h_tutorialmessagebox.feu`, `UI\Singleplayer\Menu\DebugMenu\M_DebugMenu.feu` |
 
 ## Leads not used yet
 
