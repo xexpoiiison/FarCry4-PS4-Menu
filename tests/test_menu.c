@@ -2,6 +2,7 @@
 #include "../src/fc4_features.h"
 #include "../src/menu/config.h"
 #include "../src/menu/menu.h"
+#include "../src/render/drawlist.h"
 #include "../src/render/render_text.h"
 #include "game_fake.h"
 
@@ -415,6 +416,167 @@ static void test_visible_rows(void)
     menu_reset_defaults(features_root());
 }
 
+static void theme_and_metrics(MenuTheme *theme, DrawMetrics *metrics)
+{
+    memset(theme, 0, sizeof(*theme));
+    features_theme(theme);
+    metrics->char_width = theme->char_width;
+    metrics->row_height = theme->row_height;
+    metrics->text_offset_y = theme->text_offset_y;
+    metrics->backgrounds = theme->backgrounds;
+}
+
+static const DrawCommand *find_text(const DrawList *list, const char *needle)
+{
+    for (int i = 0; i < list->count; i++) {
+        if (list->commands[i].kind == DRAW_TEXT_LINE && strstr(list->commands[i].text, needle))
+            return &list->commands[i];
+    }
+    return NULL;
+}
+
+static int count_kind(const DrawList *list, DrawKind kind)
+{
+    int count = 0;
+    for (int i = 0; i < list->count; i++)
+        count += list->commands[i].kind == kind;
+    return count;
+}
+
+static bool inside_screen(const DrawList *list, float char_width)
+{
+    for (int i = 0; i < list->count; i++) {
+        const DrawCommand *c = &list->commands[i];
+        float w = c->kind == DRAW_TEXT_LINE ? draw_text_width(c->text, char_width) : c->w;
+        if (c->x < -0.01f || c->y < -0.01f || c->x + w > DRAW_SCREEN_W + 0.01f ||
+            c->y + c->h > DRAW_SCREEN_H + 0.01f)
+            return false;
+    }
+    return true;
+}
+
+static DrawList g_list;
+
+static void test_layout(void)
+{
+    start();
+    MenuTheme theme;
+    DrawMetrics metrics;
+    theme_and_metrics(&theme, &metrics);
+    CHECK(theme.renderer == RENDER_BOTH);
+    CHECK(theme.backgrounds);
+
+    MenuView view;
+    menu_build_view(&g_state, &view);
+    draw_layout(&view, &theme, &metrics, &g_list);
+    CHECK(g_list.visible);
+    CHECK(g_list.count > 10 && g_list.count <= DRAW_MAX_COMMANDS);
+    CHECK(find_text(&g_list, "FC4 Menu") != NULL);
+    CHECK(find_text(&g_list, "1/6") != NULL);
+    CHECK(find_text(&g_list, "Player") != NULL);
+    CHECK(find_text(&g_list, "About") != NULL);
+    CHECK(inside_screen(&g_list, metrics.char_width * theme.scale));
+
+    /* The selected row gets a highlight one row tall. */
+    bool highlight = false;
+    for (int i = 0; i < g_list.count; i++) {
+        const DrawCommand *c = &g_list.commands[i];
+        if (c->kind == DRAW_RECT && c->color[3] > 0.29f && c->color[3] < 0.31f &&
+            c->h > metrics.row_height - 0.01f && c->h < metrics.row_height + 0.01f)
+            highlight = true;
+    }
+    CHECK(highlight);
+
+    /* Labels sit left of their values, all on one row. */
+    const DrawCommand *player = find_text(&g_list, "Player");
+    const DrawCommand *arrow = find_text(&g_list, ">");
+    CHECK(player && arrow && arrow->x > player->x);
+
+    /* Sliders draw a track and a fill. */
+    int rects_root = count_kind(&g_list, DRAW_RECT);
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_CROSS); /* World */
+    menu_build_view(&g_state, &view);
+    draw_layout(&view, &theme, &metrics, &g_list);
+    CHECK(find_text(&g_list, "Game speed") != NULL);
+    CHECK(find_text(&g_list, "1.00x") != NULL);
+    CHECK(count_kind(&g_list, DRAW_RECT) >= rects_root + 2);
+    CHECK(inside_screen(&g_list, metrics.char_width * theme.scale));
+
+    /* Without backgrounds only the highlight and value shapes are left. */
+    metrics.backgrounds = false;
+    draw_layout(&view, &theme, &metrics, &g_list);
+    CHECK(count_kind(&g_list, DRAW_RECT) < rects_root + 2);
+    CHECK(find_text(&g_list, "Game speed") != NULL);
+
+    /* Pushed into the corner at full scale, it still fits on screen. */
+    metrics.backgrounds = true;
+    theme.x = 1.0f;
+    theme.y = 1.0f;
+    theme.scale = 1.5f;
+    draw_layout(&view, &theme, &metrics, &g_list);
+    CHECK(inside_screen(&g_list, metrics.char_width * theme.scale));
+
+    /* Closed: nothing to draw. */
+    view.open = false;
+    draw_layout(&view, &theme, &metrics, &g_list);
+    CHECK(!g_list.visible);
+    CHECK(g_list.count == 0);
+    menu_reset_defaults(features_root());
+}
+
+static void test_fit_text(void)
+{
+    char out[16];
+    draw_fit_text("abcdefghij", 6, out, sizeof(out));
+    CHECK(strcmp(out, "abc...") == 0);
+    draw_fit_text("abc", 6, out, sizeof(out));
+    CHECK(strcmp(out, "abc") == 0);
+    draw_fit_text("abcdef", 2, out, sizeof(out));
+    CHECK(strcmp(out, "ab") == 0);
+    draw_fit_text("abcdefghijklmnopqrstuvwxyz", 99, out, sizeof(out));
+    CHECK(strlen(out) == sizeof(out) - 1);
+    draw_fit_text(NULL, 5, out, sizeof(out));
+    CHECK(out[0] == '\0');
+    CHECK(draw_text_width("abcd", 10.0f) > 39.9f);
+}
+
+static DrawExchange g_exchange;
+
+static void test_exchange(void)
+{
+    draw_exchange_init(&g_exchange);
+    const DrawList *front = draw_exchange_front(&g_exchange);
+    CHECK(!front->visible && front->count == 0);
+
+    DrawList *back = draw_exchange_back(&g_exchange);
+    back->count = 5;
+    back->visible = true;
+    draw_exchange_publish(&g_exchange);
+    front = draw_exchange_front(&g_exchange);
+    CHECK(front->count == 5 && front->visible);
+    CHECK(draw_exchange_front(&g_exchange) == front); /* nothing new: same list */
+
+    /* Two publishes before a read: the reader gets the newest. */
+    draw_exchange_back(&g_exchange)->count = 7;
+    draw_exchange_publish(&g_exchange);
+    draw_exchange_back(&g_exchange)->count = 9;
+    draw_exchange_publish(&g_exchange);
+    front = draw_exchange_front(&g_exchange);
+    CHECK(front->count == 9);
+
+    /* The writer never holds the list the reader is drawing. */
+    for (int i = 0; i < 20; i++) {
+        draw_exchange_back(&g_exchange)->count = 100 + i;
+        draw_exchange_publish(&g_exchange);
+        if (i % 3 == 0)
+            front = draw_exchange_front(&g_exchange);
+        CHECK(draw_exchange_back(&g_exchange) != front);
+    }
+    front = draw_exchange_front(&g_exchange);
+    CHECK(front->count == 119);
+}
+
 int main(void)
 {
     test_open_and_suppression();
@@ -428,6 +590,9 @@ int main(void)
     test_config_round_trip();
     test_text_output();
     test_visible_rows();
+    test_layout();
+    test_fit_text();
+    test_exchange();
 
     printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? EXIT_FAILURE : EXIT_SUCCESS;

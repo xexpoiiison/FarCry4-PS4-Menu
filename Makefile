@@ -24,7 +24,7 @@ LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x -e _init --eh-frame-h
 
 # Everything that does not touch the console, plus a fake game layer.
 TEST_SOURCES := tests/test_menu.c tests/game_fake.c src/fc4_features.c \
-                $(wildcard src/menu/*.c) src/render/render_text.c
+                $(wildcard src/menu/*.c) src/render/render_text.c src/render/drawlist.c
 TEST_FLAGS   := -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
                 -fno-omit-frame-pointer -iquote src
 
@@ -38,6 +38,7 @@ $(BIN)/$(TARGET).prx: $(OBJECTS)
 	@mkdir -p $(BIN) $(BUILD)
 	$(LD) $(GH_SDK)/build/crtprx.o $(OBJECTS) -o $(BUILD)/$(TARGET).elf $(LDFLAGS)
 	$(TOOLCHAIN)/bin/linux/create-fself -in=$(BUILD)/$(TARGET).elf -out=$(BUILD)/$(TARGET).oelf --lib=$@ --paid 0x3800000000000011
+	cp $@ $(BIN)/$(TARGET).sprx
 
 test: $(TEST_SOURCES) $(HEADERS) tests/game_fake.h
 	@mkdir -p $(BUILD)

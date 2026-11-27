@@ -1,0 +1,77 @@
+/*
+ * The menu as a list of rectangles and text lines, laid out in a 1920x1080
+ * screen. Pure C, so the layout is unit tested on the build machine.
+ *
+ * The controller thread builds a list and publishes it; the game's frame
+ * callback takes the newest one and draws it (render_engine.c). A lock-free
+ * triple buffer passes lists between the two threads.
+ */
+#pragma once
+
+#include "../fc4_features.h"
+#include "../menu/menu.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define DRAW_SCREEN_W 1920.0f
+#define DRAW_SCREEN_H 1080.0f
+
+#define DRAW_MAX_COMMANDS 160
+#define DRAW_TEXT 96
+
+typedef enum {
+    DRAW_RECT,
+    DRAW_TEXT_LINE,
+} DrawKind;
+
+typedef struct {
+    DrawKind kind;
+    float x, y, w, h;   /* top-left corner and size; text uses x, y only */
+    float color[4];     /* r, g, b, a in 0..1 */
+    char text[DRAW_TEXT];
+} DrawCommand;
+
+typedef struct {
+    int count;
+    bool visible;
+    /* How the frame callback hands this list to the engine (MenuTheme values). */
+    uint8_t text_mode, coords, shape_mode;
+    DrawCommand commands[DRAW_MAX_COMMANDS];
+} DrawList;
+
+/* Size of one character and one row, in 1920x1080 pixels, before scaling. */
+typedef struct {
+    float char_width;
+    float row_height;
+    float text_offset_y;  /* moves text down inside its row */
+    bool backgrounds;     /* draw the panel rectangles */
+} DrawMetrics;
+
+/* Lays out the menu. An empty, invisible list when the view is closed. */
+void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics *metrics,
+                 DrawList *out);
+
+/* Text helpers, exposed for tests. */
+float draw_text_width(const char *text, float char_width);
+void draw_fit_text(const char *text, int max_chars, char *out, size_t size);
+
+/* ---- Triple buffer between the controller thread and the frame callback -- */
+
+typedef struct {
+    DrawList lists[3];
+    uint32_t middle;   /* index of the spare list, plus DRAW_FRESH when it is new */
+    uint32_t back;     /* writer's list */
+    uint32_t front;    /* reader's list */
+} DrawExchange;
+
+#define DRAW_FRESH 4u
+
+void draw_exchange_init(DrawExchange *exchange);
+
+/* Writer: fill this list, then publish it. */
+DrawList *draw_exchange_back(DrawExchange *exchange);
+void draw_exchange_publish(DrawExchange *exchange);
+
+/* Reader: the newest published list (the previous one if nothing new came). */
+const DrawList *draw_exchange_front(DrawExchange *exchange);

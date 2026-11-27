@@ -1,5 +1,6 @@
-/* Interim backend: the menu as PS4 system notifications. */
+/* Fallback backend: the menu as PS4 system notifications. */
 #include "render.h"
+#include "render_internal.h"
 #include "render_text.h"
 
 #include <stdarg.h>
@@ -25,7 +26,7 @@ static int g_settle;
 static int g_refresh;
 static bool g_was_open;
 
-static void send(const char *text)
+void notify_send(const char *text)
 {
     OrbisNotificationRequest request;
     memset(&request, 0, sizeof(request));
@@ -42,16 +43,14 @@ void render_message(const char *format, ...)
     va_start(args, format);
     vsnprintf(text, sizeof(text), format, args);
     va_end(args);
-    send(text);
+    notify_send(text);
 }
 
-void render_frame(const MenuState *state, const MenuTheme *theme)
+void notify_frame(const MenuState *state, bool enabled)
 {
-    (void)theme; /* notifications cannot be styled */
-
-    if (!state->open) {
-        if (g_was_open)
-            send("FC4 Menu closed");
+    if (!enabled || !state->open) {
+        if (g_was_open && enabled)
+            notify_send("FC4 Menu closed");
         g_was_open = false;
         g_drawn_revision = UINT32_MAX;
         g_seen_revision = UINT32_MAX;
@@ -83,6 +82,6 @@ void render_frame(const MenuState *state, const MenuTheme *theme)
 
     char text[1024];
     render_view_text(&view, text, sizeof(text));
-    send(text);
+    notify_send(text);
     g_drawn_revision = state->revision;
 }

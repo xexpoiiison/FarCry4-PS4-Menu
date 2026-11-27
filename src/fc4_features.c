@@ -46,6 +46,16 @@ static float s_opacity = 85.0f;
 static float s_pos_x = 6.0f, s_pos_y = 14.0f;
 static float s_scale = 100.0f;
 
+static int   s_renderer = RENDER_BOTH;
+static int   s_text_mode = TEXT_SCREEN;
+static int   s_coords = COORDS_1080P;
+static int   s_shape_mode = 1;
+static bool  s_backgrounds = true;
+static float s_char_width = 11.0f;
+static float s_row_height = 26.0f;
+static float s_text_offset = 0.0f;
+static char  s_draw_status[MENU_TEXT] = "Starting";
+
 /* What has been written to the game, so it can be undone once. */
 static bool s_god_applied, s_ammo_applied, s_speed_applied;
 static int  s_autosave_ticks;
@@ -401,8 +411,54 @@ static MenuItem k_controls_items[] = {
 };
 static Menu k_controls = { "Controls", k_controls_items, COUNT_OF(k_controls_items) };
 
+static const char *const k_renderer_names[] = { "Game + notifications", "Game only", "Notifications only" };
+static const char *const k_text_mode_names[] = { "Screen", "Screen (HUD)", "World" };
+static const char *const k_coords_names[] = { "1920 x 1080", "1280 x 720", "0 to 1" };
+static const char *const k_shape_mode_names[] = { "A", "B" };
+
+static void describe_draw_status(const MenuItem *item, char *out, size_t size)
+{
+    (void)item;
+    snprintf(out, size, "%s", s_draw_status);
+}
+
+void features_set_draw_status(const char *status)
+{
+    snprintf(s_draw_status, sizeof(s_draw_status), "%s", status ? status : "");
+    if (s_state)
+        s_state->revision++;
+}
+
+static MenuItem k_display_items[] = {
+    { .kind = ITEM_INFO, .label = "In-game drawing", .describe = describe_draw_status },
+    { .kind = ITEM_LIST, .label = "Draw with", .key = "display.renderer", .index = &s_renderer,
+      .options = k_renderer_names, .option_count = COUNT_OF(k_renderer_names),
+      .help = "Pick Game only once the menu shows on screen" },
+    { .kind = ITEM_LIST, .label = "Text mode", .key = "display.text_mode", .index = &s_text_mode,
+      .options = k_text_mode_names, .option_count = COUNT_OF(k_text_mode_names),
+      .help = "Try each one if the text does not show" },
+    { .kind = ITEM_LIST, .label = "Coordinates", .key = "display.coords", .index = &s_coords,
+      .options = k_coords_names, .option_count = COUNT_OF(k_coords_names),
+      .help = "Pick the one that puts the menu where it should be" },
+    { .kind = ITEM_TOGGLE, .label = "Panel background", .key = "display.backgrounds",
+      .toggle = &s_backgrounds, .toggle_default = true },
+    { .kind = ITEM_LIST, .label = "Background mode", .key = "display.shape_mode", .index = &s_shape_mode,
+      .options = k_shape_mode_names, .option_count = COUNT_OF(k_shape_mode_names), .index_default = 1,
+      .help = "Try the other one if the background does not show" },
+    { .kind = ITEM_SLIDER, .label = "Letter width", .key = "display.char_width", .value = &s_char_width,
+      .min = 6, .max = 24, .step = 0.5f, .value_default = 11, .format = "%.1f px",
+      .help = "Match the game's font so values line up on the right" },
+    { .kind = ITEM_SLIDER, .label = "Row height", .key = "display.row_height", .value = &s_row_height,
+      .min = 12, .max = 48, .step = 1, .value_default = 26, .format = "%.0f px" },
+    { .kind = ITEM_SLIDER, .label = "Text offset", .key = "display.text_offset", .value = &s_text_offset,
+      .min = -20, .max = 20, .step = 1, .value_default = 0, .format = "%+.0f px",
+      .help = "Moves text up or down inside each row" },
+};
+static Menu k_display = { "Display", k_display_items, COUNT_OF(k_display_items) };
+
 static MenuItem k_settings_items[] = {
     { .kind = ITEM_SUBMENU, .label = "Appearance", .submenu = &k_theme },
+    { .kind = ITEM_SUBMENU, .label = "Display", .submenu = &k_display },
     { .kind = ITEM_SUBMENU, .label = "Controls", .submenu = &k_controls },
     { .kind = ITEM_TOGGLE, .label = "Save settings automatically", .key = "settings.autosave",
       .toggle = &s_autosave, .toggle_default = true },
@@ -421,7 +477,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.2" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.3" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -529,4 +585,13 @@ void features_theme(MenuTheme *theme)
     theme->x = s_pos_x / 100.0f;
     theme->y = s_pos_y / 100.0f;
     theme->scale = s_scale / 100.0f;
+
+    theme->renderer = s_renderer;
+    theme->text_mode = s_text_mode;
+    theme->coords = s_coords;
+    theme->shape_mode = s_shape_mode;
+    theme->backgrounds = s_backgrounds;
+    theme->char_width = s_char_width;
+    theme->row_height = s_row_height;
+    theme->text_offset_y = s_text_offset;
 }

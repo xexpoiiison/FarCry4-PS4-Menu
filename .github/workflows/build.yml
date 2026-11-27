@@ -52,6 +52,7 @@ jobs:
         with:
           name: fc4_menu
           path: |
+            bin/fc4_menu.sprx
             bin/fc4_menu.prx
             build/imports.txt
           if-no-files-found: error

@@ -5,6 +5,7 @@
 #include "render/render.h"
 
 #include <stdint.h>
+#include <string.h>
 
 #include <Common.h>
 #include <orbis/_types/pad.h>
@@ -19,7 +20,7 @@
 attr_public const char *g_pluginName = "fc4_menu";
 attr_public const char *g_pluginDesc = "Far Cry 4 1.08 single-player menu";
 attr_public const char *g_pluginAuth = "XeX Poiiison";
-attr_public uint32_t g_pluginVersion = 0x00000020; /* 0.20 */
+attr_public uint32_t g_pluginVersion = 0x00000030; /* 0.30 */
 
 int32_t (*scePadReadState)(int32_t handle, OrbisPadData *data);
 
@@ -72,6 +73,7 @@ int32_t scePadReadState_hook(int32_t handle, OrbisPadData *data)
     features_tick(&g_menu);
 
     MenuTheme theme;
+    memset(&theme, 0, sizeof(theme)); /* render.c compares themes byte for byte */
     features_theme(&theme);
     render_frame(&g_menu, &theme);
 
@@ -104,6 +106,10 @@ int32_t attr_public plugin_load(int32_t argc, const char *argv[])
     sceKernelMkdir(CONFIG_DIR, 0777);
     features_init(&g_menu, CONFIG_PATH);
 
+    if (!render_init(info.base_address))
+        klog("[fc4_menu] in-game drawing off: %s\n", render_status());
+    features_set_draw_status(render_status());
+
     int module = 0;
     sys_dynlib_load_prx("libScePad.sprx", &module);
     sys_dynlib_dlsym(module, "scePadReadState", &scePadReadState);
@@ -124,6 +130,7 @@ int32_t attr_public plugin_unload(int32_t argc, const char *argv[])
         UNHOOK(scePadReadState);
         g_hooked = 0;
     }
+    render_shutdown();
     return 0;
 }
 
