@@ -16,14 +16,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Install LLVM
+        run: sudo apt-get update && sudo apt-get install -y clang llvm lld
+
+      - name: Host tests (gcc, sanitizers)
+        run: make test HOST_CC=gcc
+
+      - name: Host tests (clang, sanitizers)
+        run: make test HOST_CC=clang
+
       - name: Checkout GoldHEN Plugins SDK
         uses: actions/checkout@v4
         with:
           repository: GoldHEN/GoldHEN_Plugins_SDK
           path: SDK
-
-      - name: Install LLVM
-        run: sudo apt-get update && sudo apt-get install -y clang llvm lld
 
       - name: Download OpenOrbis toolchain
         run: |
@@ -37,9 +43,15 @@ jobs:
       - name: Build plugin
         run: make
 
+      - name: List the plugin's imports
+        run: |
+          llvm-readelf --dyn-syms build/fc4_menu.elf | awk '$7 == "UND" && $8 != "" {print $8}' | sort -u | tee build/imports.txt
+
       - name: Upload plugin
         uses: actions/upload-artifact@v4
         with:
           name: fc4_menu
-          path: bin/fc4_menu.prx
+          path: |
+            bin/fc4_menu.prx
+            build/imports.txt
           if-no-files-found: error

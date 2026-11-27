@@ -1,39 +1,70 @@
 /* Far Cry 4 (PS4, update 1.08) game interface. See docs/addresses.md. */
 #include "game.h"
 
+#include <stddef.h>
 #include <string.h>
 
-/* Addresses below are written as they appear in IDA (image base 0x400000). */
+/* Addresses are written as they appear in IDA (image base 0x400000). */
 #define IDA_BASE 0x400000ULL
 
-#define FN_GET_LOCAL_PLAYER_ID 0x18F4FD0ULL
-#define FN_ADD_MONEY           0x190DCB0ULL
-#define FN_GIVE_XP             0x1909C70ULL
-#define FN_GIVE_SKILL_POINTS   0x1904330ULL
+#define FN_GET_LOCAL_PLAYER_ID   0x18F4FD0ULL
+#define FN_ADD_MONEY             0x190DCB0ULL
+#define FN_GIVE_XP               0x1909C70ULL
+#define FN_GIVE_SKILL_POINTS     0x1904330ULL
+#define FN_SET_GOD_MODE          0x0B2FA00ULL
+#define FN_SET_UNLIMITED_AMMO    0x0B2FB10ULL
+#define FN_SET_TIME_SCALE        0x14A3EB0ULL
+#define FN_GIVE_MEDPACKS         0x190B750ULL
+#define FN_ADD_ARMOR             0x190BFA0ULL
+#define FN_GET_POSITION          0x18F0D20ULL
+#define FN_SET_POSITION          0x18F0F60ULL
+#define FN_UNLOCK_SAFE_HOUSES    0x18F8570ULL
+#define FN_UNLOCK_SHOP           0x18F8BD0ULL
+#define FN_SET_TIME_OF_DAY_LOCAL 0x14AD880ULL
+#define FN_SET_TIME_OF_DAY_NET   0x0B31520ULL
+#define FN_GET_TIME_OF_DAY       0x18EB000ULL
 
-#define PTR_PLAYER_LIST        0x36F7550ULL
-#define PTR_GAME_ROOT          0x3753C80ULL
-#define PTR_TIME_MANAGER       0x374E350ULL
+#define PTR_PLAYER_LIST          0x36F7550ULL
+#define PTR_GAME_ROOT            0x3753C80ULL
+#define PTR_TIME_MANAGER         0x374E350ULL
+#define PTR_NETWORK_STATE        0x36C7528ULL
 
 typedef uint64_t (*GetLocalPlayerId_t)(void);
 typedef void (*AddMoney_t)(uint64_t *entity_id, uint32_t amount);
 typedef void (*GiveXp_t)(uint64_t *entity_id, uint32_t amount, uint8_t flag);
 typedef uint8_t (*GiveSkillPoints_t)(uint64_t *entity_id, uint32_t amount);
+typedef void (*GiveMedpacks_t)(uint64_t *entity_id, uint32_t amount);
+typedef void (*AddArmor_t)(uint64_t *entity_id, int32_t amount);
+typedef void (*GetPosition_t)(float out[4], uint64_t *entity_id);
+typedef void (*SetPosition_t)(uint64_t *entity_id, const float position[4]);
+typedef void (*UnlockSafeHouses_t)(void);
+typedef void (*UnlockShop_t)(uint8_t enabled);
+typedef void (*SetTimeOfDayLocal_t)(void *clock, uint32_t hour, uint32_t minute, uint32_t second);
+typedef void (*SetTimeOfDayNet_t)(uint32_t hour, uint32_t minute, uint32_t second);
+typedef void (*GetTimeOfDay_t)(float out[4]);
 
 typedef struct {
     uint64_t address;
-    uint8_t bytes[12];
+    const char *hex; /* first 32 bytes of the function in the 1.08 eboot */
 } Signature;
 
-/* First bytes of each function we rely on, taken from the 1.08 eboot. */
 static const Signature k_signatures[] = {
-    { FN_GET_LOCAL_PLAYER_ID, {0x55,0x48,0x89,0xE5,0x41,0x56,0x53,0x48,0x83,0xEC,0x10,0x4C} },
-    { FN_ADD_MONEY,           {0x55,0x48,0x89,0xE5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54} },
-    { FN_GIVE_XP,             {0x55,0x48,0x89,0xE5,0x41,0x57,0x41,0x56,0x53,0x48,0x83,0xEC} },
-    { FN_GIVE_SKILL_POINTS,   {0x55,0x48,0x89,0xE5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54} },
-    /* God mode and time scale setters: confirms the data offsets belong to this build. */
-    { 0xB2FA00ULL,            {0x55,0x48,0x89,0xE5,0x53,0x50,0x89,0xFB,0xE8,0x83,0x93,0xB1} },
-    { 0x14A3EB0ULL,           {0xC5,0xF0,0x57,0xC9,0xC5,0xF8,0x2E,0xC1,0x72,0x08,0xC5,0xFA} },
+    { FN_GET_LOCAL_PLAYER_ID,   "554889e54156534883ec104c8b35aeb3d701498b06488945e8488d056025e001" },
+    { FN_ADD_MONEY,             "554889e54157415641554154534883ec784189f7488b05c526d601488b004889" },
+    { FN_GIVE_XP,               "554889e541574156534883ec784189d64189f7488b050667d601488b00488945" },
+    { FN_GIVE_SKILL_POINTS,     "554889e54157415641554154534883ec184189f64c8b2d45c0d601498b450048" },
+    { FN_SET_GOD_MODE,          "554889e5535089fbe88393b1004889c7e8bb201b01488b4068895834488d057d" },
+    { FN_SET_UNLIMITED_AMMO,    "554889e54157415641554154534881ecf800000089fb488b056308b402488b00" },
+    { FN_SET_TIME_SCALE,        "c5f057c9c5f82ec17208c5fa1187ac080000c3666666662e0f1f840000000000" },
+    { FN_GIVE_MEDPACKS,         "554889e54157415641554154534883ec184189f6488b05254cd601488b004889" },
+    { FN_ADD_ARMOR,             "554889e5415741564154534883ec204189f64c8b25d743d601498b0424488945" },
+    { FN_GET_POSITION,          "554889e541574156534883ec184989fe4c8b3d59f6d701498b07488945e0488b" },
+    { FN_SET_POSITION,          "554889e541574156534883ec284889f34c8b3d19f4d701498b07488945e0488b" },
+    { FN_UNLOCK_SAFE_HOUSES,    "488d05b9a6dc01488b0031ff80786000740a488d052779e101488b384885ff74" },
+    { FN_UNLOCK_SHOP,           "554889e5415741564155415453504189fe488d0548a0dc01488b0831c0807960" },
+    { FN_SET_TIME_OF_DAY_LOCAL, "554889e54157415641554154534883ec184189ce4189d74189f44889fb488b05" },
+    { FN_SET_TIME_OF_DAY_NET,   "554889e5415741564155415453504189d64189f74189fc4c8d2d12cec102498b" },
+    { FN_GET_TIME_OF_DAY,       "554889e5415741564154534883ec204989ff4c8b257753d801498b0424488945" },
 };
 
 static uint64_t g_base;
@@ -48,13 +79,31 @@ static uint8_t *read_pointer(const void *address)
     return *(uint8_t *const *)address;
 }
 
+static int hex_digit(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static bool matches(const uint8_t *code, const char *hex)
+{
+    for (size_t i = 0; hex[i * 2] && hex[i * 2 + 1]; i++) {
+        int high = hex_digit(hex[i * 2]);
+        int low = hex_digit(hex[i * 2 + 1]);
+        if (high < 0 || low < 0 || code[i] != (uint8_t)(high << 4 | low))
+            return false;
+    }
+    return true;
+}
+
 bool game_init(uint64_t base_address)
 {
     g_base = base_address;
 
     for (size_t i = 0; i < sizeof(k_signatures) / sizeof(k_signatures[0]); i++) {
-        const Signature *sig = &k_signatures[i];
-        if (memcmp(game_address(sig->address), sig->bytes, sizeof(sig->bytes)) != 0) {
+        if (!matches(game_address(k_signatures[i].address), k_signatures[i].hex)) {
             g_base = 0;
             return false;
         }
@@ -71,7 +120,7 @@ bool game_is_solo_ready(void)
     if (!list)
         return false;
 
-    /* Co-op and PvP have more than one entry; the menu stays inert there. */
+    /* Co-op and PvP have more than one entry; every feature stays inert there. */
     if (*(uint32_t *)(list + 0x10) != 1)
         return false;
 
@@ -116,17 +165,22 @@ bool game_set_unlimited_ammo(bool enabled)
     return true;
 }
 
-bool game_set_time_scale(float scale)
+static uint8_t *game_clock(void)
 {
     if (!g_base)
-        return false;
+        return NULL;
 
     uint8_t *manager = read_pointer(game_address(PTR_TIME_MANAGER));
     if (!manager)
-        return false;
+        return NULL;
 
-    uint8_t *clock = read_pointer(manager + 0x10);
-    if (!clock)
+    return read_pointer(manager + 0x10);
+}
+
+bool game_set_time_scale(float scale)
+{
+    uint8_t *clock = game_clock();
+    if (!clock || !(scale >= 0.0f))
         return false;
 
     *(volatile float *)(clock + 0x8AC) = scale;
@@ -169,4 +223,100 @@ bool game_add_skill_points(uint32_t amount)
         return false;
 
     return ((GiveSkillPoints_t)game_address(FN_GIVE_SKILL_POINTS))(&id, amount) != 0;
+}
+
+bool game_give_medkits(uint32_t amount)
+{
+    uint64_t id;
+    if (!local_player(&id))
+        return false;
+
+    ((GiveMedpacks_t)game_address(FN_GIVE_MEDPACKS))(&id, amount);
+    return true;
+}
+
+bool game_add_armor(int32_t amount)
+{
+    uint64_t id;
+    if (!local_player(&id))
+        return false;
+
+    ((AddArmor_t)game_address(FN_ADD_ARMOR))(&id, amount);
+    return true;
+}
+
+bool game_get_position(float position[3])
+{
+    uint64_t id;
+    if (!local_player(&id))
+        return false;
+
+    float out[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    ((GetPosition_t)game_address(FN_GET_POSITION))(out, &id);
+    position[0] = out[0];
+    position[1] = out[1];
+    position[2] = out[2];
+    return true;
+}
+
+bool game_set_position(const float position[3])
+{
+    uint64_t id;
+    if (!local_player(&id))
+        return false;
+
+    const float in[4] = { position[0], position[1], position[2], 0.0f };
+    ((SetPosition_t)game_address(FN_SET_POSITION))(&id, in);
+    return true;
+}
+
+bool game_get_time_of_day(uint32_t *hour, uint32_t *minute, uint32_t *second)
+{
+    if (!game_is_solo_ready() || !game_clock())
+        return false;
+
+    float out[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    ((GetTimeOfDay_t)game_address(FN_GET_TIME_OF_DAY))(out);
+    *hour = (uint32_t)out[0];
+    *minute = (uint32_t)out[1];
+    *second = (uint32_t)out[2];
+    return true;
+}
+
+bool game_set_time_of_day(uint32_t hour, uint32_t minute, uint32_t second)
+{
+    if (!game_is_solo_ready() || hour > 23 || minute > 59 || second > 59)
+        return false;
+
+    /* Same branch the SetTimeOfDay script function takes. */
+    uint8_t *network = read_pointer(game_address(PTR_NETWORK_STATE));
+    if (network && network[8]) {
+        ((SetTimeOfDayNet_t)game_address(FN_SET_TIME_OF_DAY_NET))(hour, minute, second);
+        return true;
+    }
+
+    uint8_t *clock = game_clock();
+    if (!clock)
+        return false;
+
+    ((SetTimeOfDayLocal_t)game_address(FN_SET_TIME_OF_DAY_LOCAL))(clock, hour, minute, second);
+    return true;
+}
+
+bool game_unlock_all_safe_houses(void)
+{
+    if (!game_is_solo_ready())
+        return false;
+
+    ((UnlockSafeHouses_t)game_address(FN_UNLOCK_SAFE_HOUSES))();
+    return true;
+}
+
+bool game_unlock_all_shop_items(void)
+{
+    if (!game_is_solo_ready())
+        return false;
+
+    ((UnlockShop_t)game_address(FN_UNLOCK_SHOP))(1);
+    return true;
 }

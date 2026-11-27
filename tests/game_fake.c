@@ -1,0 +1,70 @@
+/* Fake game layer for host tests. Records calls instead of touching a game. */
+#include "../src/game.h"
+#include "game_fake.h"
+
+#include <string.h>
+
+FakeGame fake;
+
+void fake_reset(void)
+{
+    memset(&fake, 0, sizeof(fake));
+    fake.solo = true;
+    fake.time_scale = 1.0f;
+    fake.hour = 9;
+    fake.minute = 30;
+}
+
+bool game_init(uint64_t base_address) { (void)base_address; return true; }
+bool game_is_solo_ready(void) { return fake.solo; }
+
+bool game_set_god_mode(uint32_t level) { fake.god_mode = level; fake.god_writes++; return true; }
+bool game_set_unlimited_ammo(bool enabled) { fake.ammo = enabled; return true; }
+bool game_set_time_scale(float scale) { fake.time_scale = scale; return true; }
+
+bool game_add_money(uint32_t amount) { if (!fake.solo) return false; fake.money += amount; return true; }
+bool game_add_xp(uint32_t amount) { if (!fake.solo) return false; fake.xp += amount; return true; }
+bool game_add_skill_points(uint32_t amount) { if (!fake.solo) return false; fake.skill_points += amount; return true; }
+bool game_give_medkits(uint32_t amount) { if (!fake.solo) return false; fake.medkits += amount; return true; }
+bool game_add_armor(int32_t amount) { if (!fake.solo) return false; fake.armor += amount; return true; }
+
+bool game_get_position(float position[3])
+{
+    if (!fake.solo)
+        return false;
+    memcpy(position, fake.position, sizeof(fake.position));
+    return true;
+}
+
+bool game_set_position(const float position[3])
+{
+    if (!fake.solo)
+        return false;
+    memcpy(fake.position, position, sizeof(fake.position));
+    fake.teleports++;
+    return true;
+}
+
+bool game_get_time_of_day(uint32_t *hour, uint32_t *minute, uint32_t *second)
+{
+    if (!fake.solo)
+        return false;
+    *hour = fake.hour;
+    *minute = fake.minute;
+    *second = 0;
+    return true;
+}
+
+bool game_set_time_of_day(uint32_t hour, uint32_t minute, uint32_t second)
+{
+    (void)second;
+    if (!fake.solo || hour > 23 || minute > 59)
+        return false;
+    fake.hour = hour;
+    fake.minute = minute;
+    fake.time_sets++;
+    return true;
+}
+
+bool game_unlock_all_safe_houses(void) { if (!fake.solo) return false; fake.safe_houses++; return true; }
+bool game_unlock_all_shop_items(void) { if (!fake.solo) return false; fake.shop++; return true; }

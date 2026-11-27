@@ -19,3 +19,17 @@ bool game_set_time_scale(float scale);
 bool game_add_money(uint32_t amount);
 bool game_add_xp(uint32_t amount);
 bool game_add_skill_points(uint32_t amount);
+bool game_give_medkits(uint32_t amount);
+bool game_add_armor(int32_t amount);
+
+/* Local player position in world units (metres). */
+bool game_get_position(float position[3]);
+bool game_set_position(const float position[3]);
+
+/* Time of day, 24-hour clock. */
+bool game_get_time_of_day(uint32_t *hour, uint32_t *minute, uint32_t *second);
+bool game_set_time_of_day(uint32_t hour, uint32_t minute, uint32_t second);
+
+/* Unlocks through the game's own script functions. These change the save. */
+bool game_unlock_all_safe_houses(void);
+bool game_unlock_all_shop_items(void);

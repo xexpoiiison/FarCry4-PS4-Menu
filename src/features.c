@@ -1,0 +1,532 @@
+/* The menu tree, the settings it saves, and what each item does in the game. */
+#include "features.h"
+#include "game.h"
+#include "menu/config.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define COUNT_OF(a) ((int)(sizeof(a) / sizeof((a)[0])))
+
+#define AUTOSAVE_DELAY_TICKS 120
+#define FREEZE_INTERVAL_TICKS 60
+#define TELEPORT_SLOTS 5
+
+static MenuState *s_state;
+static char s_config_path[256];
+static char s_message[MENU_TEXT];
+
+/* ---- Values the menu edits ---------------------------------------------- */
+
+static int   s_god_mode;
+static bool  s_unlimited_ammo;
+static float s_money = 10000.0f;
+static float s_xp = 1000.0f;
+static float s_skill_points = 5.0f;
+static float s_medkits = 3.0f;
+static float s_armor = 3.0f;
+
+static float s_speed = 1.0f;
+static float s_time = 12.0f;
+static bool  s_freeze_time;
+
+static int   s_slot;
+static float s_lift = 25.0f;
+static float s_saved[TELEPORT_SLOTS][3];
+static bool  s_saved_used[TELEPORT_SLOTS];
+
+static int   s_combo;
+static float s_rows = 8.0f;
+static bool  s_block_sticks;
+static bool  s_autosave = true;
+
+static int   s_accent;
+static float s_custom_r = 255.0f, s_custom_g = 255.0f, s_custom_b = 255.0f;
+static float s_opacity = 85.0f;
+static float s_pos_x = 6.0f, s_pos_y = 14.0f;
+static float s_scale = 100.0f;
+
+/* What has been written to the game, so it can be undone once. */
+static bool s_god_applied, s_ammo_applied, s_speed_applied;
+static int  s_autosave_ticks;
+static int  s_freeze_ticks;
+static bool s_was_open;
+
+/* ---- Option lists ------------------------------------------------------- */
+
+static const char *const k_god_options[] = { "Off", "Level 1", "Level 2" };
+static const char *const k_slots[TELEPORT_SLOTS] = { "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Slot 5" };
+
+static const char *const k_combo_names[] = { "L1 + R1 + Up", "L3 + R3", "Touchpad + Up", "L1 + Square" };
+static const uint32_t k_combo_masks[] = {
+    MENU_BTN_L1 | MENU_BTN_R1 | MENU_BTN_UP,
+    MENU_BTN_L3 | MENU_BTN_R3,
+    MENU_BTN_TOUCHPAD | MENU_BTN_UP,
+    MENU_BTN_L1 | MENU_BTN_SQUARE,
+};
+
+#define ACCENT_CUSTOM 5
+static const char *const k_accent_names[] = {
+    "Kyrat Orange", "Pagan Red", "Golden Path", "Himalaya Blue", "Shangri-La Violet", "Custom",
+};
+static const uint8_t k_accent_rgb[][3] = {
+    { 240, 128, 32 }, { 200, 32, 40 }, { 230, 180, 40 }, { 60, 150, 230 }, { 150, 90, 200 },
+};
+
+/* ---- Helpers ------------------------------------------------------------ */
+
+static const char *result(bool ok, const char *done)
+{
+    snprintf(s_message, sizeof(s_message), "%s", ok ? done : "Load a single-player game first");
+    return s_message;
+}
+
+static bool solo(void)
+{
+    return game_is_solo_ready();
+}
+
+static bool slot_has_position(void)
+{
+    return solo() && s_saved_used[s_slot];
+}
+
+static bool accent_is_custom(void)
+{
+    return s_accent == ACCENT_CUSTOM;
+}
+
+static void time_parts(float hours, uint32_t *hour, uint32_t *minute)
+{
+    float minutes = hours * 60.0f;
+    int total = (int)(minutes + (minutes >= 0.0f ? 0.5f : -0.5f));
+    total = ((total % 1440) + 1440) % 1440;
+    *hour = (uint32_t)(total / 60);
+    *minute = (uint32_t)(total % 60);
+}
+
+/* ---- Player ------------------------------------------------------------- */
+
+static const char *give_money(const MenuItem *item)
+{
+    (void)item;
+    return result(game_add_money((uint32_t)s_money), "Money sent");
+}
+
+static const char *give_xp(const MenuItem *item)
+{
+    (void)item;
+    return result(game_add_xp((uint32_t)s_xp), "XP sent");
+}
+
+static const char *give_skill_points(const MenuItem *item)
+{
+    (void)item;
+    return result(game_add_skill_points((uint32_t)s_skill_points), "Skill points sent");
+}
+
+static const char *give_medkits(const MenuItem *item)
+{
+    (void)item;
+    return result(game_give_medkits((uint32_t)s_medkits), "Medkits sent");
+}
+
+static const char *give_armor(const MenuItem *item)
+{
+    (void)item;
+    return result(game_add_armor((int32_t)s_armor), "Armor sent");
+}
+
+static MenuItem k_rewards_items[] = {
+    { .kind = ITEM_SLIDER, .label = "Money amount", .key = "rewards.money", .value = &s_money,
+      .min = 100, .max = 100000, .step = 100, .value_default = 10000, .format = "$%.0f",
+      .help = "Hold Left/Right to change faster. The wallet limit still applies." },
+    { .kind = ITEM_ACTION, .label = "Give money", .on_activate = give_money, .available = solo },
+    { .kind = ITEM_SLIDER, .label = "XP amount", .key = "rewards.xp", .value = &s_xp,
+      .min = 100, .max = 50000, .step = 100, .value_default = 1000, .format = "%.0f XP" },
+    { .kind = ITEM_ACTION, .label = "Give XP", .on_activate = give_xp, .available = solo },
+    { .kind = ITEM_SLIDER, .label = "Skill points amount", .key = "rewards.skill_points",
+      .value = &s_skill_points, .min = 1, .max = 50, .step = 1, .value_default = 5, .format = "%.0f" },
+    { .kind = ITEM_ACTION, .label = "Give skill points", .on_activate = give_skill_points, .available = solo },
+};
+static Menu k_rewards = { "Rewards", k_rewards_items, COUNT_OF(k_rewards_items) };
+
+static MenuItem k_supplies_items[] = {
+    { .kind = ITEM_SLIDER, .label = "Medkits amount", .key = "supplies.medkits", .value = &s_medkits,
+      .min = 1, .max = 10, .step = 1, .value_default = 3, .format = "%.0f" },
+    { .kind = ITEM_ACTION, .label = "Give medkits", .on_activate = give_medkits, .available = solo },
+    { .kind = ITEM_SLIDER, .label = "Armor amount", .key = "supplies.armor", .value = &s_armor,
+      .min = 1, .max = 10, .step = 1, .value_default = 3, .format = "%.0f" },
+    { .kind = ITEM_ACTION, .label = "Give armor", .on_activate = give_armor, .available = solo },
+};
+static Menu k_supplies = { "Supplies", k_supplies_items, COUNT_OF(k_supplies_items) };
+
+static MenuItem k_player_items[] = {
+    { .kind = ITEM_LIST, .label = "God mode", .key = "player.god_mode", .index = &s_god_mode,
+      .options = k_god_options, .option_count = COUNT_OF(k_god_options),
+      .help = "Uses the game's own cheat levels. Off in co-op." },
+    { .kind = ITEM_TOGGLE, .label = "Unlimited ammo", .key = "player.unlimited_ammo",
+      .toggle = &s_unlimited_ammo },
+    { .kind = ITEM_SUBMENU, .label = "Rewards", .submenu = &k_rewards,
+      .help = "Money, XP and skill points. These are saved with your game." },
+    { .kind = ITEM_SUBMENU, .label = "Supplies", .submenu = &k_supplies },
+};
+static Menu k_player = { "Player", k_player_items, COUNT_OF(k_player_items) };
+
+/* ---- World -------------------------------------------------------------- */
+
+static void apply_time(const MenuItem *item)
+{
+    (void)item;
+    uint32_t hour, minute;
+    time_parts(s_time, &hour, &minute);
+    game_set_time_of_day(hour, minute, 0);
+}
+
+static void describe_time(const MenuItem *item, char *out, size_t size)
+{
+    (void)item;
+    uint32_t hour, minute;
+    time_parts(s_time, &hour, &minute);
+    snprintf(out, size, "%02u:%02u", (unsigned)hour, (unsigned)minute);
+}
+
+static bool read_game_time(void)
+{
+    uint32_t hour, minute, second;
+    if (!game_get_time_of_day(&hour, &minute, &second))
+        return false;
+    s_time = (float)hour + (float)minute / 60.0f;
+    return true;
+}
+
+static const char *use_game_time(const MenuItem *item)
+{
+    (void)item;
+    return result(read_game_time(), "Read the current time");
+}
+
+static const char *set_preset(float hours, const char *done)
+{
+    s_time = hours;
+    uint32_t hour, minute;
+    time_parts(s_time, &hour, &minute);
+    return result(game_set_time_of_day(hour, minute, 0), done);
+}
+
+static const char *set_dawn(const MenuItem *item)     { (void)item; return set_preset(6.0f, "Dawn"); }
+static const char *set_noon(const MenuItem *item)     { (void)item; return set_preset(12.0f, "Noon"); }
+static const char *set_dusk(const MenuItem *item)     { (void)item; return set_preset(18.5f, "Dusk"); }
+static const char *set_midnight(const MenuItem *item) { (void)item; return set_preset(0.0f, "Midnight"); }
+
+static MenuItem k_world_items[] = {
+    { .kind = ITEM_SLIDER, .label = "Game speed", .key = "world.speed", .value = &s_speed,
+      .min = 0.1f, .max = 3.0f, .step = 0.05f, .value_default = 1.0f, .format = "%.2fx",
+      .help = "Square resets to 1x. Returns to 1x outside single-player." },
+    { .kind = ITEM_SLIDER, .label = "Time of day", .value = &s_time, .min = 0.0f, .max = 23.75f,
+      .step = 0.25f, .value_default = 12.0f, .on_change = apply_time, .describe = describe_time,
+      .available = solo, .help = "Changes the clock right away" },
+    { .kind = ITEM_TOGGLE, .label = "Freeze time", .key = "world.freeze_time", .toggle = &s_freeze_time,
+      .help = "Holds the clock at the time above" },
+    { .kind = ITEM_ACTION, .label = "Use current game time", .on_activate = use_game_time, .available = solo },
+    { .kind = ITEM_ACTION, .label = "Dawn (06:00)", .on_activate = set_dawn, .available = solo },
+    { .kind = ITEM_ACTION, .label = "Noon (12:00)", .on_activate = set_noon, .available = solo },
+    { .kind = ITEM_ACTION, .label = "Dusk (18:30)", .on_activate = set_dusk, .available = solo },
+    { .kind = ITEM_ACTION, .label = "Midnight (00:00)", .on_activate = set_midnight, .available = solo },
+};
+static Menu k_world = { "World", k_world_items, COUNT_OF(k_world_items) };
+
+/* ---- Teleport ----------------------------------------------------------- */
+
+static void describe_position(const MenuItem *item, char *out, size_t size)
+{
+    (void)item;
+    float p[3];
+    if (game_get_position(p))
+        snprintf(out, size, "%.0f, %.0f, %.0f", (double)p[0], (double)p[1], (double)p[2]);
+    else
+        snprintf(out, size, "-");
+}
+
+static void describe_slot(const MenuItem *item, char *out, size_t size)
+{
+    (void)item;
+    if (s_saved_used[s_slot])
+        snprintf(out, size, "%s (%.0f, %.0f, %.0f)", k_slots[s_slot],
+                 (double)s_saved[s_slot][0], (double)s_saved[s_slot][1], (double)s_saved[s_slot][2]);
+    else
+        snprintf(out, size, "%s (empty)", k_slots[s_slot]);
+}
+
+static const char *save_position(const MenuItem *item)
+{
+    (void)item;
+    float p[3];
+    if (!game_get_position(p))
+        return result(false, "");
+    memcpy(s_saved[s_slot], p, sizeof(p));
+    s_saved_used[s_slot] = true;
+    snprintf(s_message, sizeof(s_message), "Saved to %s", k_slots[s_slot]);
+    return s_message;
+}
+
+static const char *load_position(const MenuItem *item)
+{
+    (void)item;
+    return result(game_set_position(s_saved[s_slot]), "Teleported");
+}
+
+static const char *lift(const MenuItem *item)
+{
+    (void)item;
+    float p[3];
+    if (!game_get_position(p))
+        return result(false, "");
+    p[2] += s_lift;
+    return result(game_set_position(p), "Moved");
+}
+
+static MenuItem k_teleport_items[] = {
+    { .kind = ITEM_INFO, .label = "Position", .describe = describe_position },
+    { .kind = ITEM_LIST, .label = "Slot", .index = &s_slot, .options = k_slots,
+      .option_count = TELEPORT_SLOTS, .describe = describe_slot,
+      .help = "Slots last until the game closes" },
+    { .kind = ITEM_ACTION, .label = "Save position to slot", .on_activate = save_position, .available = solo },
+    { .kind = ITEM_ACTION, .label = "Teleport to slot", .on_activate = load_position,
+      .available = slot_has_position },
+    { .kind = ITEM_SLIDER, .label = "Height change", .key = "teleport.lift", .value = &s_lift,
+      .min = -100.0f, .max = 500.0f, .step = 5.0f, .value_default = 25.0f, .format = "%+.0f m" },
+    { .kind = ITEM_ACTION, .label = "Move up or down", .on_activate = lift, .available = solo,
+      .help = "Moves you by the height change above" },
+};
+static Menu k_teleport = { "Teleport", k_teleport_items, COUNT_OF(k_teleport_items) };
+
+/* ---- Unlocks ------------------------------------------------------------ */
+
+static const char *unlock_safe_houses(const MenuItem *item)
+{
+    (void)item;
+    return result(game_unlock_all_safe_houses(), "Safe houses unlocked");
+}
+
+static const char *unlock_shop(const MenuItem *item)
+{
+    (void)item;
+    return result(game_unlock_all_shop_items(), "Shop items unlocked");
+}
+
+static MenuItem k_unlocks_items[] = {
+    { .kind = ITEM_INFO, .label = "These change your save. Back it up first." },
+    { .kind = ITEM_ACTION, .label = "Unlock all safe houses", .hold_to_confirm = true,
+      .on_activate = unlock_safe_houses, .available = solo },
+    { .kind = ITEM_ACTION, .label = "Unlock all shop items", .hold_to_confirm = true,
+      .on_activate = unlock_shop, .available = solo },
+};
+static Menu k_unlocks = { "Unlocks", k_unlocks_items, COUNT_OF(k_unlocks_items) };
+
+/* ---- Settings ----------------------------------------------------------- */
+
+static void apply_combo(const MenuItem *item)
+{
+    (void)item;
+    if (s_state && s_combo >= 0 && s_combo < COUNT_OF(k_combo_masks))
+        s_state->open_combo = k_combo_masks[s_combo];
+}
+
+static void apply_rows(const MenuItem *item)
+{
+    (void)item;
+    if (s_state)
+        menu_set_visible_rows(s_state, (int)s_rows);
+}
+
+static const char *save_now(const MenuItem *item)
+{
+    (void)item;
+    int count = config_save(features_root(), s_config_path);
+    if (count < 0)
+        snprintf(s_message, sizeof(s_message), "Could not write settings");
+    else
+        snprintf(s_message, sizeof(s_message), "Saved %d settings", count);
+    return s_message;
+}
+
+static const char *load_now(const MenuItem *item)
+{
+    (void)item;
+    int count = config_load(features_root(), s_config_path);
+    if (count < 0)
+        snprintf(s_message, sizeof(s_message), "No saved settings yet");
+    else
+        snprintf(s_message, sizeof(s_message), "Loaded %d settings", count);
+    return s_message;
+}
+
+static const char *reset_all(const MenuItem *item)
+{
+    (void)item;
+    menu_reset_defaults(features_root());
+    if (s_state)
+        s_state->dirty = true;
+    return "Everything reset to defaults";
+}
+
+static MenuItem k_theme_items[] = {
+    { .kind = ITEM_LIST, .label = "Accent color", .key = "theme.accent", .index = &s_accent,
+      .options = k_accent_names, .option_count = COUNT_OF(k_accent_names) },
+    { .kind = ITEM_SLIDER, .label = "Custom red", .key = "theme.red", .value = &s_custom_r,
+      .min = 0, .max = 255, .step = 5, .value_default = 255, .format = "%.0f", .available = accent_is_custom },
+    { .kind = ITEM_SLIDER, .label = "Custom green", .key = "theme.green", .value = &s_custom_g,
+      .min = 0, .max = 255, .step = 5, .value_default = 255, .format = "%.0f", .available = accent_is_custom },
+    { .kind = ITEM_SLIDER, .label = "Custom blue", .key = "theme.blue", .value = &s_custom_b,
+      .min = 0, .max = 255, .step = 5, .value_default = 255, .format = "%.0f", .available = accent_is_custom },
+    { .kind = ITEM_SLIDER, .label = "Panel opacity", .key = "theme.opacity", .value = &s_opacity,
+      .min = 20, .max = 100, .step = 5, .value_default = 85, .format = "%.0f%%" },
+    { .kind = ITEM_SLIDER, .label = "Position X", .key = "theme.x", .value = &s_pos_x,
+      .min = 0, .max = 70, .step = 1, .value_default = 6, .format = "%.0f%%" },
+    { .kind = ITEM_SLIDER, .label = "Position Y", .key = "theme.y", .value = &s_pos_y,
+      .min = 0, .max = 70, .step = 1, .value_default = 14, .format = "%.0f%%" },
+    { .kind = ITEM_SLIDER, .label = "Scale", .key = "theme.scale", .value = &s_scale,
+      .min = 50, .max = 150, .step = 5, .value_default = 100, .format = "%.0f%%" },
+};
+static Menu k_theme = { "Appearance", k_theme_items, COUNT_OF(k_theme_items) };
+
+static MenuItem k_controls_items[] = {
+    { .kind = ITEM_LIST, .label = "Open with", .key = "controls.open", .index = &s_combo,
+      .options = k_combo_names, .option_count = COUNT_OF(k_combo_names), .on_change = apply_combo },
+    { .kind = ITEM_TOGGLE, .label = "Hold player still while open", .key = "controls.block_sticks",
+      .toggle = &s_block_sticks, .help = "Stops the sticks reaching the game while the menu is open" },
+    { .kind = ITEM_SLIDER, .label = "Visible rows", .key = "controls.rows", .value = &s_rows,
+      .min = 5, .max = 12, .step = 1, .value_default = 8, .format = "%.0f", .on_change = apply_rows },
+};
+static Menu k_controls = { "Controls", k_controls_items, COUNT_OF(k_controls_items) };
+
+static MenuItem k_settings_items[] = {
+    { .kind = ITEM_SUBMENU, .label = "Appearance", .submenu = &k_theme },
+    { .kind = ITEM_SUBMENU, .label = "Controls", .submenu = &k_controls },
+    { .kind = ITEM_TOGGLE, .label = "Save settings automatically", .key = "settings.autosave",
+      .toggle = &s_autosave, .toggle_default = true },
+    { .kind = ITEM_ACTION, .label = "Save settings now", .on_activate = save_now },
+    { .kind = ITEM_ACTION, .label = "Load saved settings", .on_activate = load_now },
+    { .kind = ITEM_ACTION, .label = "Reset everything", .hold_to_confirm = true, .on_activate = reset_all },
+};
+static Menu k_settings = { "Settings", k_settings_items, COUNT_OF(k_settings_items) };
+
+/* ---- About and root ----------------------------------------------------- */
+
+static void describe_session(const MenuItem *item, char *out, size_t size)
+{
+    (void)item;
+    snprintf(out, size, "%s", solo() ? "Single-player" : "Not in a solo game");
+}
+
+static MenuItem k_about_items[] = {
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.2" },
+    { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
+    { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
+    { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
+    { .kind = ITEM_INFO, .label = "Square: reset item   L2/R2: page" },
+};
+static Menu k_about = { "About", k_about_items, COUNT_OF(k_about_items) };
+
+static MenuItem k_root_items[] = {
+    { .kind = ITEM_SUBMENU, .label = "Player", .submenu = &k_player },
+    { .kind = ITEM_SUBMENU, .label = "World", .submenu = &k_world },
+    { .kind = ITEM_SUBMENU, .label = "Teleport", .submenu = &k_teleport },
+    { .kind = ITEM_SUBMENU, .label = "Unlocks", .submenu = &k_unlocks },
+    { .kind = ITEM_SUBMENU, .label = "Settings", .submenu = &k_settings },
+    { .kind = ITEM_SUBMENU, .label = "About", .submenu = &k_about },
+};
+static Menu k_root = { "FC4 Menu", k_root_items, COUNT_OF(k_root_items) };
+
+Menu *features_root(void)
+{
+    return &k_root;
+}
+
+/* ---- Lifetime ----------------------------------------------------------- */
+
+void features_init(MenuState *state, const char *config_path)
+{
+    s_state = state;
+    snprintf(s_config_path, sizeof(s_config_path), "%s", config_path ? config_path : "");
+
+    menu_init(state, &k_root, k_combo_masks[0], (int)s_rows);
+    if (s_config_path[0])
+        config_load(&k_root, s_config_path);
+
+    apply_combo(NULL);
+    apply_rows(NULL);
+    state->dirty = false;
+}
+
+static void apply_persistent(void)
+{
+    bool in_solo = solo();
+
+    int god = in_solo ? s_god_mode : 0;
+    if (god || s_god_applied) {
+        if (game_set_god_mode((uint32_t)god))
+            s_god_applied = god != 0;
+    }
+
+    bool ammo = in_solo && s_unlimited_ammo;
+    if (ammo || s_ammo_applied) {
+        if (game_set_unlimited_ammo(ammo))
+            s_ammo_applied = ammo;
+    }
+
+    float speed = in_solo ? s_speed : 1.0f;
+    float difference = speed - 1.0f;
+    bool normal = difference < 0.001f && difference > -0.001f;
+    if (!normal || s_speed_applied) {
+        if (game_set_time_scale(speed))
+            s_speed_applied = !normal;
+    }
+
+    if (in_solo && s_freeze_time) {
+        if (++s_freeze_ticks >= FREEZE_INTERVAL_TICKS) {
+            s_freeze_ticks = 0;
+            apply_time(NULL);
+        }
+    } else {
+        s_freeze_ticks = 0;
+    }
+}
+
+void features_tick(MenuState *state)
+{
+    /* Show the real clock each time the menu opens, unless the user froze it. */
+    if (state->open && !s_was_open && !s_freeze_time)
+        read_game_time();
+    s_was_open = state->open;
+
+    apply_persistent();
+
+    if (menu_take_dirty(state) && s_autosave && s_config_path[0])
+        s_autosave_ticks = AUTOSAVE_DELAY_TICKS;
+    if (s_autosave_ticks > 0 && --s_autosave_ticks == 0)
+        config_save(&k_root, s_config_path);
+}
+
+bool features_block_sticks(void)
+{
+    return s_block_sticks;
+}
+
+void features_theme(MenuTheme *theme)
+{
+    if (s_accent >= 0 && s_accent < ACCENT_CUSTOM) {
+        theme->accent_r = k_accent_rgb[s_accent][0];
+        theme->accent_g = k_accent_rgb[s_accent][1];
+        theme->accent_b = k_accent_rgb[s_accent][2];
+    } else {
+        theme->accent_r = (uint8_t)s_custom_r;
+        theme->accent_g = (uint8_t)s_custom_g;
+        theme->accent_b = (uint8_t)s_custom_b;
+    }
+    theme->panel_opacity = s_opacity / 100.0f;
+    theme->x = s_pos_x / 100.0f;
+    theme->y = s_pos_y / 100.0f;
+    theme->scale = s_scale / 100.0f;
+}
