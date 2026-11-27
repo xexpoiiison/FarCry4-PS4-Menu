@@ -28,6 +28,13 @@ void render_shutdown(void)
     g_engine_ready = false;
 }
 
+void render_counters(uint32_t *frames, uint32_t *drawn)
+{
+    *frames = *drawn = 0;
+    if (g_engine_ready)
+        engine_counters(frames, drawn);
+}
+
 const char *render_status(void)
 {
     return g_status;

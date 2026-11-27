@@ -84,6 +84,7 @@ static DrawExchange g_exchange;
 static uint8_t g_saved[JUMP_SIZE];
 static bool g_installed;
 static uint32_t g_drawing; /* stops two threads reading the exchange at once */
+static volatile uint32_t g_frames, g_drawn; /* shown on the touchpad message */
 
 static GetObject_t g_get_text, g_get_lines, g_get_prims;
 static ClearObject_t g_clear_text, g_clear_lines, g_clear_prims;
@@ -217,6 +218,7 @@ static void draw_menu(void *self)
 
     const DrawList *list = draw_exchange_front(&g_exchange);
     if (list->visible) {
+        g_drawn++;
         /* Shapes first so the text lands on top. */
         for (int i = 0; i < list->count; i++) {
             if (list->commands[i].kind == DRAW_RECT)
@@ -235,6 +237,7 @@ static void draw_menu(void *self)
 static void frame_callback(void *self)
 {
     uint8_t *object = self;
+    g_frames++;
     g_clear_text(g_get_text(at(DATA_TEXT_POOL), object + 8, 1));
     g_clear_lines(g_get_lines(at(DATA_LINE_POOL), object + 12, 1));
     g_clear_prims(g_get_prims(at(DATA_PRIM_POOL), object + 16, 1));
@@ -242,6 +245,12 @@ static void frame_callback(void *self)
 }
 
 /* ---- Lifetime ----------------------------------------------------------- */
+
+void engine_counters(uint32_t *frames, uint32_t *drawn)
+{
+    *frames = g_frames;
+    *drawn = g_drawn;
+}
 
 DrawExchange *engine_exchange(void)
 {

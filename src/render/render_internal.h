@@ -15,3 +15,4 @@ void notify_send(const char *text);
 bool engine_init(uint64_t base_address, const char **status);
 void engine_shutdown(void);
 DrawExchange *engine_exchange(void);
+void engine_counters(uint32_t *frames, uint32_t *drawn);

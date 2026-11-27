@@ -23,5 +23,8 @@ const char *render_status(void);
 /* Call once per controller sample. */
 void render_frame(const MenuState *state, const MenuTheme *theme);
 
+/* How often the game ran the frame hook, and how often it drew the menu. */
+void render_counters(uint32_t *frames, uint32_t *drawn);
+
 /* One-off message, independent of the menu. */
 void render_message(const char *format, ...);

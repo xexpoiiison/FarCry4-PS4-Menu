@@ -87,8 +87,12 @@ static int32_t pad_read_state_hook(int32_t handle, OrbisPadData *data)
 
     uint32_t pressed = buttons & ~g_last_buttons;
     g_last_buttons = buttons;
-    if (was_open && g_menu.open && pressed == MENU_BTN_TOUCHPAD && buttons == MENU_BTN_TOUCHPAD)
-        render_message(features_cycle_draw_setup(&g_menu));
+    if (was_open && g_menu.open && pressed == MENU_BTN_TOUCHPAD && buttons == MENU_BTN_TOUCHPAD) {
+        uint32_t frames, drawn;
+        const char *setup = features_cycle_draw_setup(&g_menu);
+        render_counters(&frames, &drawn);
+        render_message("%s\nframe hook %u, drawn %u", setup, (unsigned)frames, (unsigned)drawn);
+    }
     features_tick(&g_menu);
 
     MenuTheme theme;
