@@ -1,7 +1,6 @@
 /*
- * Turns a laid-out DrawList into solid colored quads: the panel rectangles as
- * they are, and text as the pixels of a 5x7 font (one quad per vertical run of
- * lit pixels). The game's HUD renderer draws these (render_hud.c). Pure C, so
+ * Turns a laid-out DrawList into solid colored quads: rectangles (rounded and
+ * outlined ones as strips), and anti-aliased text as the runs of its glyphs. The game's HUD renderer draws these (render_hud.c). Pure C, so
  * it is unit tested on the build machine.
  */
 #pragma once
@@ -10,7 +9,7 @@
 
 #include <stdint.h>
 
-#define QUADS_MAX 12288
+#define QUADS_MAX 24576
 
 typedef struct {
     float x0, y0, x1, y1;

@@ -56,7 +56,7 @@ static void publish_layout(const MenuState *state, const MenuTheme *theme, bool 
         MenuView view;
         menu_build_view(state, &view);
         DrawMetrics metrics = {
-            .char_width = theme->char_width,
+            .text_scale = theme->text_scale,
             .row_height = theme->row_height,
             .text_offset_y = theme->text_offset_y,
             .backgrounds = theme->backgrounds,

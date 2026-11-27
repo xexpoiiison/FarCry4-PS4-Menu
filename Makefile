@@ -25,7 +25,7 @@ LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x -e _init --eh-frame-h
 # Everything that does not touch the console, plus a fake game layer.
 TEST_SOURCES := tests/test_menu.c tests/game_fake.c src/fc4_features.c \
                 $(wildcard src/menu/*.c) src/render/render_text.c src/render/drawlist.c \
-                src/render/quads.c src/render/font5x7.c
+                src/render/quads.c src/render/font.c src/render/font_data.c
 TEST_FLAGS   := -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
                 -fno-omit-frame-pointer -iquote src
 

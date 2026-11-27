@@ -3,7 +3,7 @@
 #include "../src/menu/config.h"
 #include "../src/menu/menu.h"
 #include "../src/render/drawlist.h"
-#include "../src/render/font5x7.h"
+#include "../src/render/font.h"
 #include "../src/render/quads.h"
 #include "../src/render/render_text.h"
 #include "game_fake.h"
@@ -422,7 +422,7 @@ static void theme_and_metrics(MenuTheme *theme, DrawMetrics *metrics)
 {
     memset(theme, 0, sizeof(*theme));
     features_theme(theme);
-    metrics->char_width = theme->char_width;
+    metrics->text_scale = theme->text_scale;
     metrics->row_height = theme->row_height;
     metrics->text_offset_y = theme->text_offset_y;
     metrics->backgrounds = theme->backgrounds;
@@ -445,15 +445,14 @@ static int count_kind(const DrawList *list, DrawKind kind)
     return count;
 }
 
-static bool inside_screen(const DrawList *list, float char_width)
+static bool inside_screen(const DrawList *list)
 {
     for (int i = 0; i < list->count; i++) {
         const DrawCommand *c = &list->commands[i];
-        float w = c->kind == DRAW_TEXT_LINE
-                      ? draw_text_width(c->text, c->size > 0.0f ? c->size : char_width)
-                      : c->w;
+        float w = c->kind == DRAW_TEXT_LINE ? draw_text_width(c->text, c->font, c->size) : c->w;
+        float h = c->kind == DRAW_TEXT_LINE ? c->size : c->h;
         if (c->x < -0.01f || c->y < -0.01f || c->x + w > DRAW_SCREEN_W + 0.01f ||
-            c->y + c->h > DRAW_SCREEN_H + 0.01f)
+            c->y + h > DRAW_SCREEN_H + 0.01f)
             return false;
     }
     return true;
@@ -484,19 +483,27 @@ static QuadList g_quads;
 
 static void test_quads(void)
 {
-    CHECK(font_glyph('A')[0] == 0x7E);
-    CHECK(font_glyph((char)1) == font_glyph('?'));
+    /* Every printable character has a glyph that moves the pen; unknown ones show '?'. */
+    const FontFace *body = font_face(FONT_BODY);
+    for (int c = FONT_FIRST; c <= FONT_LAST; c++) {
+        const FontGlyph *glyph = font_glyph_of(body, (char)c);
+        CHECK(glyph->advance > 0);
+        CHECK(c == ' ' || glyph->run_count > 0);
+    }
+    CHECK(font_glyph_of(body, (char)1) == font_glyph_of(body, '?'));
+    CHECK(font_text_width(FONT_BODY, "MMMM", 21.0f) > font_text_width(FONT_BODY, "iiii", 21.0f));
+    CHECK(font_text_width(FONT_BODY, "ab", 42.0f) > 1.9f * font_text_width(FONT_BODY, "ab", 21.0f));
 
     DrawList list;
     memset(&list, 0, sizeof(list));
     list.visible = true;
-    list.char_w = 12.0f;
-    list.row_h = 30.0f;
     list.count = 2;
     list.commands[0].kind = DRAW_TEXT_LINE;
     list.commands[0].x = 100.0f;
     list.commands[0].y = 50.0f;
-    snprintf(list.commands[0].text, sizeof(list.commands[0].text), "I");
+    list.commands[0].font = FONT_BODY;
+    snprintf(list.commands[0].text, sizeof(list.commands[0].text), "Hi");
+    list.commands[0].color[0] = 1.0f;
     list.commands[0].color[3] = 1.0f;
     list.commands[1].kind = DRAW_RECT;
     list.commands[1].x = 10.0f;
@@ -507,21 +514,32 @@ static void test_quads(void)
     list.commands[1].color[3] = 0.5f;
 
     quads_build(&list, 1.0f, 1.0f, &g_quads);
-    /* In list order: 'I' (top bar, stem, bottom bar on columns 1..3), then the rect. */
-    CHECK(g_quads.count == 5 + 1);
-    CHECK(g_quads.quads[0].x0 == 102.0f && g_quads.quads[0].y0 == 58.0f);
-    CHECK(g_quads.quads[5].x0 == 10.0f && g_quads.quads[5].x1 == 40.0f);
-    CHECK(g_quads.quads[5].rgba[0] == 255 && g_quads.quads[5].rgba[3] == 128);
+    /* Text first (list order), inside its line, with edge pixels partly transparent. */
+    int text_quads = g_quads.count - 1;
+    CHECK(text_quads > 2);
+    bool soft = false;
+    for (int i = 0; i < text_quads; i++) {
+        const Quad *q = &g_quads.quads[i];
+        CHECK(q->x0 >= 99.0f && q->y0 >= 50.0f && q->y1 <= 50.0f + body->line_height + 0.01f);
+        CHECK(q->rgba[0] == 255);
+        if (q->rgba[3] < 255)
+            soft = true;
+    }
+    CHECK(soft);
+    const Quad *r = &g_quads.quads[text_quads];
+    CHECK(r->x0 == 10.0f && r->x1 == 40.0f && r->rgba[3] == 128);
 
     quads_build(&list, 20.0f, 20.0f, &g_quads);
-    CHECK(g_quads.quads[5].x0 == 200.0f && g_quads.quads[5].y1 == 1200.0f);
+    CHECK(g_quads.quads[text_quads].x0 == 200.0f && g_quads.quads[text_quads].y1 == 1200.0f);
 
     /* A rounded rect stays inside its box and narrows at the corners. */
-    list.commands[1].radius = 10.0f;
+    list.count = 1;
+    list.commands[0] = list.commands[1];
+    list.commands[0].radius = 10.0f;
     quads_build(&list, 1.0f, 1.0f, &g_quads);
-    CHECK(g_quads.count > 6);
+    CHECK(g_quads.count > 1);
     bool narrowed = false;
-    for (int i = 5; i < g_quads.count; i++) {
+    for (int i = 0; i < g_quads.count; i++) {
         const Quad *q = &g_quads.quads[i];
         CHECK(q->x0 >= 10.0f - 0.01f && q->x1 <= 40.0f + 0.01f);
         CHECK(q->y0 >= 20.0f - 0.01f && q->y1 <= 60.0f + 0.01f);
@@ -531,20 +549,14 @@ static void test_quads(void)
     CHECK(narrowed);
 
     /* An outline leaves the middle empty. */
-    list.commands[1].radius = 0.0f;
-    list.commands[1].line = 2.0f;
+    list.commands[0].radius = 0.0f;
+    list.commands[0].line = 2.0f;
     quads_build(&list, 1.0f, 1.0f, &g_quads);
-    for (int i = 5; i < g_quads.count; i++) {
+    for (int i = 0; i < g_quads.count; i++) {
         const Quad *q = &g_quads.quads[i];
         bool covers_centre = q->x0 < 25.0f && q->x1 > 25.0f && q->y0 < 40.0f && q->y1 > 40.0f;
         CHECK(!covers_centre);
     }
-
-    /* Sized text starts at its y. */
-    list.commands[0].size = 24.0f;
-    list.commands[1].line = 0.0f;
-    quads_build(&list, 1.0f, 1.0f, &g_quads);
-    CHECK(g_quads.quads[0].x0 == 104.0f && g_quads.quads[0].y0 == 50.0f);
 
     list.visible = false;
     quads_build(&list, 1.0f, 1.0f, &g_quads);
@@ -569,14 +581,14 @@ static void test_layout(void)
     CHECK(find_text(&g_list, "1/6") != NULL);
     CHECK(find_text(&g_list, "Player") != NULL);
     CHECK(find_text(&g_list, "About") != NULL);
-    CHECK(inside_screen(&g_list, metrics.char_width * theme.scale));
+    CHECK(inside_screen(&g_list));
 
     /* The selected row gets a rounded accent bar, a little shorter than the row. */
     bool highlight = false;
     for (int i = 0; i < g_list.count; i++) {
         const DrawCommand *c = &g_list.commands[i];
-        if (c->kind == DRAW_RECT && c->radius > 0.0f && c->color[3] > 0.89f &&
-            c->color[3] < 0.91f && c->h > metrics.row_height - 4.01f && c->h < metrics.row_height)
+        if (c->kind == DRAW_RECT && c->radius > 0.0f && c->color[3] > 0.91f &&
+            c->color[3] < 0.93f && c->h > metrics.row_height - 4.01f && c->h < metrics.row_height)
             highlight = true;
     }
     CHECK(highlight);
@@ -597,7 +609,7 @@ static void test_layout(void)
     CHECK(find_text(&g_list, "Game speed") != NULL);
     CHECK(find_text(&g_list, "1.00x") != NULL);
     CHECK(count_kind(&g_list, DRAW_RECT) >= rects_root + 2);
-    CHECK(inside_screen(&g_list, metrics.char_width * theme.scale));
+    CHECK(inside_screen(&g_list));
 
     /* Without backgrounds only the highlight and value shapes are left. */
     int rects_world = count_kind(&g_list, DRAW_RECT);
@@ -612,7 +624,7 @@ static void test_layout(void)
     theme.y = 1.0f;
     theme.scale = 1.5f;
     draw_layout(&view, &theme, &metrics, &g_list);
-    CHECK(inside_screen(&g_list, metrics.char_width * theme.scale));
+    CHECK(inside_screen(&g_list));
 
     /* Closed: nothing to draw. */
     view.open = false;

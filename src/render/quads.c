@@ -1,6 +1,6 @@
 #include "quads.h"
 
-#include "font5x7.h"
+#include "font.h"
 
 /* Rounded corners are drawn as horizontal strips, this many per corner. */
 #define CORNER_STRIPS 8
@@ -143,35 +143,34 @@ static void add_rect(QuadList *out, const DrawCommand *command, const uint8_t rg
     }
 }
 
-/* Text without its own size is centred in a row of row_h; sized text starts at y. */
-static void add_text(QuadList *out, const DrawCommand *command, float char_w, float row_h,
-                     const uint8_t rgba[4], float sx, float sy)
+/* Each glyph run is a rectangle with alpha for its coverage. Positions snap to
+ * whole pixels so text stays sharp at its made size. */
+static float snap(float value)
 {
-    float advance = command->size > 0.0f ? command->size : char_w;
-    float pixel = advance / FONT_ADVANCE;
-    float top = command->size > 0.0f ? command->y
-                                     : command->y + (row_h - FONT_ROWS * pixel) * 0.5f;
-    float left = command->x;
+    return (float)(int)(value + 0.5f);
+}
 
-    for (const char *c = command->text; *c; c++, left += advance) {
-        if (*c == ' ')
-            continue;
-        const uint8_t *glyph = font_glyph(*c);
-        for (int column = 0; column < FONT_COLUMNS; column++) {
-            uint8_t bits = glyph[column];
-            int row = 0;
-            while (row < FONT_ROWS) {
-                if (!(bits & (1u << row))) {
-                    row++;
-                    continue;
-                }
-                int start = row;
-                while (row < FONT_ROWS && (bits & (1u << row)))
-                    row++;
-                float x0 = left + column * pixel;
-                add(out, x0, top + start * pixel, x0 + pixel, top + row * pixel, rgba, sx, sy);
-            }
+static void add_text(QuadList *out, const DrawCommand *command, const uint8_t rgba[4], float sx,
+                     float sy)
+{
+    const FontFace *face = font_face(command->font);
+    float height = command->size > 0.0f ? command->size : (float)face->line_height;
+    float scale = height / (float)face->line_height;
+    float top = snap(command->y);
+    float pen = command->x;
+
+    for (const char *c = command->text; *c; c++) {
+        const FontGlyph *glyph = font_glyph_of(face, *c);
+        float origin = snap(pen);
+        for (int i = 0; i < glyph->run_count; i++) {
+            const FontRun *run = &face->runs[glyph->first_run + i];
+            uint8_t color[4] = { rgba[0], rgba[1], rgba[2],
+                                 (uint8_t)((rgba[3] * run->level + face->levels / 2) / face->levels) };
+            float x0 = origin + run->x * scale;
+            float y0 = top + run->y * scale;
+            add(out, x0, y0, x0 + run->w * scale, y0 + run->h * scale, color, sx, sy);
         }
+        pen += glyph->advance / 16.0f * scale;
     }
 }
 
@@ -189,6 +188,6 @@ void quads_build(const DrawList *list, float scale_x, float scale_y, QuadList *o
         if (command->kind == DRAW_RECT)
             add_rect(out, command, rgba, scale_x, scale_y);
         else if (command->kind == DRAW_TEXT_LINE)
-            add_text(out, command, list->char_w, list->row_h, rgba, scale_x, scale_y);
+            add_text(out, command, rgba, scale_x, scale_y);
     }
 }

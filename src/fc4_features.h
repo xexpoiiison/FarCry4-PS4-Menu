@@ -25,7 +25,7 @@ typedef struct {
     int coords;          /* COORDS_* */
     int layer;           /* which HUD layer draws the menu, 0 .. HUD_LAYERS-1 */
     bool backgrounds;
-    float char_width;    /* 1920x1080 pixels at scale 1 */
+    float text_scale;    /* 1 is the font at its made size */
     float row_height;
     float text_offset_y;
 } MenuTheme;

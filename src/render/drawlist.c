@@ -1,26 +1,39 @@
-/* Menu layout and the triple buffer that hands it to the frame callback. */
+/* Menu layout and the triple buffer that hands it to the HUD renderer. */
 #include "drawlist.h"
 
-#include "font5x7.h"
+#include "font.h"
 
 #include <stdio.h>
 #include <string.h>
 
-#define MIN_PANEL_CHARS 34
-#define MAX_PANEL_CHARS 64
-#define PADDING_CHARS   1.5f
-#define SLIDER_CHARS    10
-#define DESC_CHARS      26
-#define DESC_LINES      6
+/* Sizes in 1920x1080 pixels at scale 1. */
+#define PANEL_MIN_W   380.0f
+#define PANEL_MAX_W   560.0f
+#define PAD           16.0f
+#define RADIUS        8.0f
+#define EDGE          1.5f
+#define GLOW          3.0f
+#define VALUE_GAP     24.0f
+#define TOGGLE_W      30.0f
+#define TOGGLE_H      16.0f
+#define SLIDER_W      110.0f
+#define SLIDER_H      4.0f
+#define KNOB          12.0f
+#define SCROLL_W      3.0f
+#define DESC_W        270.0f
+#define DESC_LINES    6
+#define TITLE_SCALE   0.8f  /* the title face is made large; draw it a little smaller */
 
 #define DRAW_TITLE  "FC4 Menu"
 #define DRAW_CREDIT "Created by XeX Poiiison"
-#define DRAW_HINTS  "[X] Select  [O] Back  [<>] Change"
+#define DRAW_HINTS  "[X] Select   [O] Back   [<>] Change"
 
 typedef struct {
     DrawList *list;
-    float opacity;
-    float accent[4];
+    float s;        /* layout scale */
+    float body_h;   /* line heights */
+    float small_h;
+    float title_h;
 } Painter;
 
 static float clamp01(float value)
@@ -50,47 +63,59 @@ static void set_color(float out[4], float r, float g, float b, float a)
     out[3] = clamp01(a);
 }
 
-static DrawCommand *rect(Painter *p, float x, float y, float w, float h, const float color[4])
+static void shape(Painter *p, float x, float y, float w, float h, float radius, uint8_t corners,
+                  float line, const float color[4])
 {
     if (w <= 0.0f || h <= 0.0f || color[3] <= 0.0f)
-        return NULL;
+        return;
     DrawCommand *command = next(p, DRAW_RECT);
     if (!command)
-        return NULL;
+        return;
     command->x = x;
     command->y = y;
     command->w = w;
     command->h = h;
+    command->radius = radius;
+    command->corners = corners;
+    command->line = line;
     memcpy(command->color, color, sizeof(command->color));
-    return command;
 }
 
-static DrawCommand *text(Painter *p, float x, float y, const char *string, const float color[4])
+static void box(Painter *p, float x, float y, float w, float h, const float color[4])
+{
+    shape(p, x, y, w, h, 0.0f, DRAW_ROUND_ALL, 0.0f, color);
+}
+
+static void pill(Painter *p, float x, float y, float w, float h, const float color[4])
+{
+    shape(p, x, y, w, h, (w < h ? w : h) * 0.5f, DRAW_ROUND_ALL, 0.0f, color);
+}
+
+float draw_text_width(const char *string, int font, float height)
+{
+    return font_text_width(font, string, height);
+}
+
+static void text(Painter *p, int font, float height, float x, float y, const char *string,
+                 const float color[4])
 {
     if (!string || !string[0])
-        return NULL;
+        return;
     DrawCommand *command = next(p, DRAW_TEXT_LINE);
     if (!command)
-        return NULL;
+        return;
     command->x = x;
     command->y = y;
+    command->size = height;
+    command->font = (uint8_t)font;
     memcpy(command->color, color, sizeof(command->color));
     snprintf(command->text, sizeof(command->text), "%s", string);
-    return command;
 }
 
-/* Text with its own letter width, its top at y. */
-static void sized_text(Painter *p, float x, float y, float size, const char *string,
-                       const float color[4])
+static void right_text(Painter *p, int font, float height, float right, float y,
+                       const char *string, const float color[4])
 {
-    DrawCommand *command = text(p, x, y, string, color);
-    if (command)
-        command->size = size;
-}
-
-float draw_text_width(const char *string, float char_width)
-{
-    return string ? (float)strlen(string) * char_width : 0.0f;
+    text(p, font, height, right - draw_text_width(string, font, height), y, string, color);
 }
 
 void draw_fit_text(const char *string, int max_chars, char *out, size_t size)
@@ -119,81 +144,77 @@ void draw_fit_text(const char *string, int max_chars, char *out, size_t size)
     memcpy(out + limit - 3, "...", 4);
 }
 
-/* Characters the right-hand value column needs for a row. */
-static int value_chars(const MenuRow *row)
+/* Shortens text with "..." until it fits in max_w. */
+static void fit_width(const char *string, int font, float height, float max_w, char *out,
+                      size_t size)
 {
-    int length = (int)strlen(row->value);
-    switch (row->kind) {
-    case ITEM_SUBMENU:
-        return 2;
-    case ITEM_TOGGLE:
-        return 4;
-    case ITEM_SLIDER:
-        return SLIDER_CHARS + 1 + length;
-    case ITEM_LIST:
-        return length + 4;
-    case ITEM_ACTION:
-    case ITEM_INFO:
-        return length;
-    }
-    return length;
+    int chars = (int)(string ? strlen(string) : 0);
+    draw_fit_text(string, chars, out, size);
+    while (chars > 3 && draw_text_width(out, font, height) > max_w)
+        draw_fit_text(string, --chars, out, size);
 }
 
-static int panel_chars(const MenuView *view)
-{
-    int chars = MIN_PANEL_CHARS;
-    for (int i = 0; i < view->row_count; i++) {
-        int needed = (int)strlen(view->rows[i].label) + 3 + value_chars(&view->rows[i]);
-        if (needed > chars)
-            chars = needed;
-    }
-    if (chars > MAX_PANEL_CHARS)
-        chars = MAX_PANEL_CHARS;
-    return chars;
-}
-
-static void right_text(Painter *p, float right, float y, const char *string, float cw,
-                       const float color[4])
-{
-    text(p, right - draw_text_width(string, cw), y, string, color);
-}
-
-/* Wraps text into lines of at most `width` characters, breaking at spaces. */
-static int wrap_text(const char *string, int width, char lines[][DRAW_TEXT], int max_lines)
+/* Greedy word wrap into lines no wider than max_w. */
+static int wrap_width(const char *string, int font, float height, float max_w,
+                      char lines[][DRAW_TEXT], int max_lines)
 {
     int count = 0;
     const char *c = string;
-    if (width >= DRAW_TEXT)
-        width = DRAW_TEXT - 1;
     while (c && *c && count < max_lines) {
         while (*c == ' ')
             c++;
-        int length = (int)strlen(c);
-        int take = length <= width ? length : width;
-        if (take < length) {
-            int space = take;
-            while (space > 0 && c[space] != ' ')
-                space--;
-            if (space > 0)
-                take = space;
+        if (!*c)
+            break;
+        int take = 0, fit = 0;
+        char *line = lines[count];
+        while (c[take] && take < DRAW_TEXT - 1) {
+            memcpy(line, c, (size_t)take + 1);
+            line[take + 1] = '\0';
+            if (draw_text_width(line, font, height) > max_w)
+                break;
+            take++;
+            if (c[take] == ' ' || !c[take])
+                fit = take;
         }
-        memcpy(lines[count], c, (size_t)take);
-        lines[count][take] = '\0';
+        if (!c[take])
+            fit = take;
+        if (fit == 0)
+            fit = take > 0 ? take : 1;
+        memcpy(line, c, (size_t)fit);
+        line[fit] = '\0';
         count++;
-        c += take;
+        c += fit;
     }
     return count;
 }
 
-static void shape(Painter *p, float x, float y, float w, float h, float radius, uint8_t corners,
-                  float line, const float color[4])
+/* Text colour that reads on a fill of this colour. */
+static const float *on_fill(const float fill[4], const float *dark, const float *light)
 {
-    DrawCommand *command = rect(p, x, y, w, h, color);
-    if (command) {
-        command->radius = radius;
-        command->corners = corners;
-        command->line = line;
+    float luma = 0.299f * fill[0] + 0.587f * fill[1] + 0.114f * fill[2];
+    return luma > 0.62f ? dark : light;
+}
+
+/* Width the value column needs for a row. */
+static float value_width(const Painter *p, const MenuRow *row)
+{
+    float s = p->s;
+    char line[DRAW_TEXT];
+    switch (row->kind) {
+    case ITEM_SUBMENU:
+        return draw_text_width(">", FONT_BODY, p->body_h);
+    case ITEM_TOGGLE:
+        return TOGGLE_W * s;
+    case ITEM_SLIDER:
+        return SLIDER_W * s + 10.0f * s + draw_text_width(row->value, FONT_BODY, p->body_h);
+    case ITEM_LIST:
+        snprintf(line, sizeof(line), "<  %s  >", row->value);
+        return draw_text_width(line, FONT_BODY, p->body_h);
+    case ITEM_ACTION:
+    case ITEM_INFO:
+        return draw_text_width(row->value, FONT_BODY, p->body_h);
     }
+    return 0.0f;
 }
 
 void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics *metrics,
@@ -205,56 +226,65 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
         return;
 
     float s = theme->scale > 0.1f ? theme->scale : 1.0f;
-    float cw = metrics->char_width * s;
+    float ts = metrics->text_scale > 0.1f ? metrics->text_scale : 1.0f;
     float rh = metrics->row_height * s;
+    if (rh < 8.0f)
+        rh = 8.0f;
     float nudge = metrics->text_offset_y * s;
-    if (cw < 1.0f)
-        cw = 1.0f;
-    if (rh < 4.0f)
-        rh = 4.0f;
-    out->char_w = cw;
-    out->row_h = rh;
 
-    Painter p = { out, clamp01(theme->panel_opacity), { 0 } };
-    set_color(p.accent, theme->accent_r / 255.0f, theme->accent_g / 255.0f,
-              theme->accent_b / 255.0f, 1.0f);
-    const float *a = p.accent;
+    Painter p = {
+        out, s,
+        font_face(FONT_BODY)->line_height * s * ts,
+        font_face(FONT_SMALL)->line_height * s * ts,
+        font_face(FONT_TITLE)->line_height * s * ts * TITLE_SCALE,
+    };
     bool bg = metrics->backgrounds;
+    float opacity = clamp01(theme->panel_opacity);
 
-    float white[4], dim[4], faint[4], ink[4], body[4], bar[4], track[4], knob[4], on[4];
-    float glow_in[4], glow_out[4], edge[4], highlight[4], divider[4];
-    set_color(white, 1.0f, 1.0f, 1.0f, 1.0f);
-    set_color(dim, 0.70f, 0.70f, 0.75f, 1.0f);
-    set_color(faint, 0.40f, 0.40f, 0.44f, 1.0f);
-    set_color(ink, 0.05f, 0.05f, 0.07f, 1.0f);
-    set_color(body, 0.05f, 0.05f, 0.07f, p.opacity);
-    set_color(bar, 1.0f, 1.0f, 1.0f, 0.06f);
-    set_color(track, 0.24f, 0.24f, 0.28f, 1.0f);
-    set_color(knob, 0.96f, 0.96f, 0.98f, 1.0f);
-    set_color(on, 0.30f, 0.85f, 0.45f, 1.0f);
-    set_color(glow_in, a[0], a[1], a[2], 0.30f);
-    set_color(glow_out, a[0], a[1], a[2], 0.10f);
-    set_color(edge, a[0], a[1], a[2], 0.95f);
-    set_color(highlight, a[0], a[1], a[2], 0.90f);
-    set_color(divider, a[0], a[1], a[2], 0.55f);
+    float a[4], white[4], dim[4], faint[4], ink[4], panel[4], header_bg[4], bar[4], rule[4];
+    float track[4], knob[4], on[4], edge[4], glow[4], highlight[4];
+    set_color(a, theme->accent_r / 255.0f, theme->accent_g / 255.0f, theme->accent_b / 255.0f, 1.0f);
+    set_color(white, 0.96f, 0.96f, 0.97f, 1.0f);
+    set_color(dim, 0.62f, 0.63f, 0.67f, 1.0f);
+    set_color(faint, 0.38f, 0.39f, 0.42f, 1.0f);
+    set_color(ink, 0.06f, 0.06f, 0.08f, 1.0f);
+    set_color(panel, 0.055f, 0.06f, 0.075f, opacity);
+    set_color(header_bg, a[0], a[1], a[2], 1.0f);
+    set_color(bar, 1.0f, 1.0f, 1.0f, 0.045f);
+    set_color(rule, 1.0f, 1.0f, 1.0f, 0.08f);
+    set_color(track, 1.0f, 1.0f, 1.0f, 0.16f);
+    set_color(knob, 1.0f, 1.0f, 1.0f, 1.0f);
+    set_color(on, 0.27f, 0.82f, 0.45f, 1.0f);
+    set_color(edge, a[0], a[1], a[2], 0.85f);
+    set_color(glow, a[0], a[1], a[2], 0.16f);
+    set_color(highlight, a[0], a[1], a[2], 0.92f);
+    const float *header_ink = on_fill(header_bg, ink, white);
+    const float *selected_ink = on_fill(highlight, ink, white);
 
-    /* Sizes. */
-    int chars = panel_chars(view);
-    float pad = 1.2f * cw;
-    float width = chars * cw + 2.0f * pad;
-    float title_size = 2.4f * cw;
-    float credit_size = 0.85f * cw;
-    float title_h = title_size * FONT_ROWS / FONT_ADVANCE;
-    float credit_h = credit_size * FONT_ROWS / FONT_ADVANCE;
-    float header_h = 0.5f * rh + title_h + 0.35f * rh + credit_h + 0.5f * rh;
-    float sub_h = rh;
-    float list_h = view->row_count * rh + 0.4f * rh;
-    float footer_h = 1.1f * rh;
+    /* Width: the widest label plus its value, within limits. */
+    float pad = PAD * s;
+    float content = PANEL_MIN_W * s - 2.0f * pad;
+    for (int i = 0; i < view->row_count; i++) {
+        float w = draw_text_width(view->rows[i].label, FONT_BODY, p.body_h) + VALUE_GAP * s +
+                  value_width(&p, &view->rows[i]);
+        if (w > content)
+            content = w;
+    }
+    float width = content + 2.0f * pad;
+    if (width > PANEL_MAX_W * s)
+        width = PANEL_MAX_W * s;
+    content = width - 2.0f * pad;
+
+    /* Heights. */
+    float header_h = 10.0f * s + p.title_h * 0.82f + p.small_h + 8.0f * s;
+    float sub_h = 28.0f * s;
+    float list_h = view->row_count * rh + 8.0f * s;
+    float footer_h = 28.0f * s;
     float total_h = header_h + sub_h + list_h + footer_h;
-    float radius = 10.0f * s;
-    float border = 2.5f * s;
-    float glow = 4.0f * s;
-    float outside = border + 2.0f * glow;
+    float radius = RADIUS * s;
+    float edge_w = EDGE * s;
+    float glow_w = GLOW * s;
+    float outside = edge_w + glow_w;
 
     /* Position, keeping the glow on screen. */
     float x0 = clamp01(theme->x) * DRAW_SCREEN_W;
@@ -272,122 +302,126 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
 
     char line[DRAW_TEXT];
 
-    /* Frame: soft accent glow, a bright accent edge, then the panel. */
+    /* Frame: a faint glow, a thin accent edge, the header and the panel. */
     if (bg) {
-        float o = border + 2.0f * glow;
-        shape(&p, x0 - o, y0 - o, width + 2 * o, total_h + 2 * o, radius + o, DRAW_ROUND_ALL, glow,
-              glow_out);
-        o = border + glow;
-        shape(&p, x0 - o, y0 - o, width + 2 * o, total_h + 2 * o, radius + o, DRAW_ROUND_ALL, glow,
-              glow_in);
-        shape(&p, x0 - border, y0 - border, width + 2 * border, total_h + 2 * border,
-              radius + border, DRAW_ROUND_ALL, border, edge);
-        shape(&p, x0, y0, width, header_h, radius, DRAW_ROUND_TOP, 0.0f, a);
+        shape(&p, x0 - outside, y0 - outside, width + 2 * outside, total_h + 2 * outside,
+              radius + outside, DRAW_ROUND_ALL, glow_w, glow);
+        shape(&p, x0 - edge_w, y0 - edge_w, width + 2 * edge_w, total_h + 2 * edge_w,
+              radius + edge_w, DRAW_ROUND_ALL, edge_w, edge);
+        shape(&p, x0, y0, width, header_h, radius, DRAW_ROUND_TOP, 0.0f, header_bg);
         shape(&p, x0, y0 + header_h, width, total_h - header_h, radius, DRAW_ROUND_BOTTOM, 0.0f,
-              body);
+              panel);
     }
 
-    /* Header: big centred title and the credit under it. */
-    const float *header_ink = bg ? ink : a;
-    float ty = y0 + 0.5f * rh;
-    sized_text(&p, x0 + (width - draw_text_width(DRAW_TITLE, title_size)) * 0.5f, ty, title_size,
-               DRAW_TITLE, header_ink);
-    ty += title_h + 0.35f * rh;
-    sized_text(&p, x0 + (width - draw_text_width(DRAW_CREDIT, credit_size)) * 0.5f, ty,
-               credit_size, DRAW_CREDIT, header_ink);
+    /* Header: title and credit, centred. */
+    const float *title_color = bg ? header_ink : a;
+    float y = y0 + 10.0f * s - p.title_h * 0.12f;
+    text(&p, FONT_TITLE, p.title_h,
+         x0 + (width - draw_text_width(DRAW_TITLE, FONT_TITLE, p.title_h)) * 0.5f, y, DRAW_TITLE,
+         title_color);
+    y = y0 + 10.0f * s + p.title_h * 0.82f;
+    float credit[4];
+    set_color(credit, title_color[0], title_color[1], title_color[2], 0.75f);
+    text(&p, FONT_SMALL, p.small_h,
+         x0 + (width - draw_text_width(DRAW_CREDIT, FONT_SMALL, p.small_h)) * 0.5f, y,
+         DRAW_CREDIT, credit);
 
-    /* Page bar: where you are and the position in the list. */
+    /* Page bar: the page name and the position in it. */
     float sub_y = y0 + header_h;
+    float sub_text_y = sub_y + (sub_h - p.small_h) * 0.5f + nudge;
     if (bg)
-        rect(&p, x0, sub_y, width, sub_h, bar);
+        box(&p, x0, sub_y, width, sub_h, bar);
     char counter[24];
     snprintf(counter, sizeof(counter), "%d/%d", view->cursor + 1, view->total);
-    draw_fit_text(view->title, chars - (int)strlen(counter) - 2, line, sizeof(line));
-    text(&p, x0 + pad, sub_y + nudge, line, dim);
-    right_text(&p, right, sub_y + nudge, counter, cw, dim);
+    float counter_w = draw_text_width(counter, FONT_SMALL, p.small_h);
+    fit_width(view->title, FONT_SMALL, p.small_h, content - counter_w - 12.0f * s, line,
+              sizeof(line));
+    text(&p, FONT_SMALL, p.small_h, x0 + pad, sub_text_y, line, dim);
+    right_text(&p, FONT_SMALL, p.small_h, right, sub_text_y, counter, dim);
 
     /* Rows. */
-    float list_y = sub_y + sub_h + 0.2f * rh;
+    float list_y = sub_y + sub_h + 4.0f * s;
     bool scrolls = view->total > view->row_count && view->row_count > 0;
-    float scroll_w = scrolls ? 3.0f * s : 0.0f;
     float row_right = right - (scrolls ? 6.0f * s : 0.0f);
 
     for (int i = 0; i < view->row_count; i++) {
         const MenuRow *row = &view->rows[i];
         float ry = list_y + i * rh;
-        float ty_row = ry + nudge;
+        float ty = ry + (rh - p.body_h) * 0.5f + nudge;
         bool sel = row->selected;
 
         if (sel)
-            shape(&p, x0 + 5.0f * s, ry + 2.0f * s, width - 10.0f * s - (scrolls ? 6.0f * s : 0.0f),
-                  rh - 4.0f * s, 5.0f * s, DRAW_ROUND_ALL, 0.0f, highlight);
+            shape(&p, x0 + 6.0f * s, ry + 2.0f * s, width - 12.0f * s, rh - 4.0f * s, 5.0f * s,
+                  DRAW_ROUND_ALL, 0.0f, highlight);
 
-        const float *label_color = sel ? ink
+        const float *label_color = sel ? selected_ink
                                    : !row->available ? faint
                                    : row->kind == ITEM_INFO ? dim
                                    : white;
-        int label_chars = chars - value_chars(row) - 2;
-        draw_fit_text(row->label, label_chars < 4 ? 4 : label_chars, line, sizeof(line));
-        text(&p, x0 + pad, ty_row, line, label_color);
+        const float *value_color = sel ? selected_ink : row->available ? dim : faint;
 
-        const float *value_color = sel ? ink : row->available ? dim : faint;
+        float label_room = row_right - (x0 + pad) - VALUE_GAP * s - value_width(&p, row);
+        fit_width(row->label, FONT_BODY, p.body_h, label_room, line, sizeof(line));
+        text(&p, FONT_BODY, p.body_h, x0 + pad, ty, line, label_color);
 
         switch (row->kind) {
         case ITEM_SUBMENU:
-            right_text(&p, row_right, ty_row, ">", cw, value_color);
+            right_text(&p, FONT_BODY, p.body_h, row_right, ty, ">", value_color);
             break;
 
         case ITEM_TOGGLE: {
-            /* A pill switch: green with the knob right when on. */
-            float h = rh * 0.52f;
-            float w = h * 1.9f;
-            float bx = row_right - w;
-            float by = ry + (rh - h) * 0.5f;
-            const float *fill = row->checked ? on : (sel ? ink : track);
-            shape(&p, bx, by, w, h, h * 0.5f, DRAW_ROUND_ALL, 0.0f, fill);
-            float k = h - 4.0f * s;
+            float w = TOGGLE_W * s, h = TOGGLE_H * s, k = KNOB * s;
+            float bx = row_right - w, by = ry + (rh - h) * 0.5f;
+            const float *fill = row->checked ? on : sel ? ink : track;
+            float dimmed[4];
+            set_color(dimmed, fill[0], fill[1], fill[2], row->available ? fill[3] : fill[3] * 0.4f);
+            pill(&p, bx, by, w, h, dimmed);
             float kx = row->checked ? bx + w - k - 2.0f * s : bx + 2.0f * s;
-            shape(&p, kx, by + 2.0f * s, k, k, k * 0.5f, DRAW_ROUND_ALL, 0.0f,
-                  row->available ? knob : faint);
+            pill(&p, kx, by + (h - k) * 0.5f, k, k, row->available ? knob : faint);
             break;
         }
 
         case ITEM_SLIDER: {
-            right_text(&p, row_right, ty_row, row->value, cw, value_color);
-            float bar_w = SLIDER_CHARS * cw;
-            float bar_h = rh * 0.2f;
-            float bar_x = row_right - draw_text_width(row->value, cw) - cw - bar_w;
-            float bar_y = ry + (rh - bar_h) * 0.5f;
+            right_text(&p, FONT_BODY, p.body_h, row_right, ty, row->value, value_color);
+            float w = SLIDER_W * s, h = SLIDER_H * s, k = KNOB * s;
+            float bx = row_right - draw_text_width(row->value, FONT_BODY, p.body_h) - 10.0f * s - w;
+            float by = ry + (rh - h) * 0.5f;
             float f = clamp01(row->fraction);
-            shape(&p, bar_x, bar_y, bar_w, bar_h, bar_h * 0.5f, DRAW_ROUND_ALL, 0.0f,
-                  sel ? ink : track);
-            shape(&p, bar_x, bar_y, bar_w * f, bar_h, bar_h * 0.5f, DRAW_ROUND_ALL, 0.0f,
-                  !row->available ? faint : sel ? white : a);
-            float k = rh * 0.46f;
-            shape(&p, bar_x + bar_w * f - k * 0.5f, ry + (rh - k) * 0.5f, k, k, k * 0.5f,
-                  DRAW_ROUND_ALL, 0.0f, row->available ? knob : faint);
+            float fill_color[4];
+            if (sel)
+                set_color(fill_color, selected_ink[0], selected_ink[1], selected_ink[2], 1.0f);
+            else
+                memcpy(fill_color, row->available ? a : faint, sizeof(fill_color));
+            float back[4];
+            set_color(back, fill_color[0], fill_color[1], fill_color[2], 0.25f);
+            pill(&p, bx, by, w, h, back);
+            pill(&p, bx, by, w * f, h, fill_color);
+            pill(&p, bx + w * f - k * 0.5f, ry + (rh - k) * 0.5f, k, k,
+                 row->available ? knob : faint);
             break;
         }
 
         case ITEM_LIST:
-            snprintf(line, sizeof(line), "< %s >", row->value);
-            right_text(&p, row_right, ty_row, line, cw, sel ? ink : row->available ? white : faint);
+            snprintf(line, sizeof(line), "<  %s  >", row->value);
+            right_text(&p, FONT_BODY, p.body_h, row_right, ty, line,
+                       sel ? selected_ink : row->available ? white : faint);
             break;
 
         case ITEM_ACTION:
             if (row->value[0])
-                right_text(&p, row_right, ty_row, row->value, cw, value_color);
+                right_text(&p, FONT_BODY, p.body_h, row_right, ty, row->value, value_color);
             if (row->confirm_progress > 0.0f) {
-                float bar_h = rh * 0.12f;
-                rect(&p, x0 + 5.0f * s, ry + rh - 2.0f * s - bar_h,
-                     (width - 10.0f * s) * clamp01(row->confirm_progress), bar_h,
-                     sel ? ink : a);
+                float h = 3.0f * s;
+                box(&p, x0 + 6.0f * s, ry + rh - 2.0f * s - h,
+                    (width - 12.0f * s) * clamp01(row->confirm_progress), h,
+                    sel ? selected_ink : a);
             }
             break;
 
         case ITEM_INFO:
             if (row->value[0])
-                right_text(&p, row_right, ty_row, row->value, cw, sel ? ink : dim);
+                right_text(&p, FONT_BODY, p.body_h, row_right, ty, row->value,
+                           sel ? selected_ink : dim);
             break;
         }
     }
@@ -398,39 +432,38 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
         float thumb = area * view->row_count / view->total;
         float travel = view->total > 1 ? (area - thumb) * view->cursor / (view->total - 1) : 0.0f;
         float sx = x1 - 6.0f * s;
-        shape(&p, sx, list_y, scroll_w, area, scroll_w * 0.5f, DRAW_ROUND_ALL, 0.0f, track);
-        shape(&p, sx, list_y + travel, scroll_w, thumb, scroll_w * 0.5f, DRAW_ROUND_ALL, 0.0f, a);
+        pill(&p, sx, list_y, SCROLL_W * s, area, track);
+        pill(&p, sx, list_y + travel, SCROLL_W * s, thumb, a);
     }
 
-    /* Footer: a thin accent line, then the action status or the button hints. */
+    /* Footer: a hairline, then the action result or the button hints. */
     float footer_y = sub_y + sub_h + list_h;
     if (bg)
-        rect(&p, x0 + pad, footer_y, width - 2.0f * pad, 1.5f * s, divider);
+        box(&p, x0 + pad, footer_y, content, 1.0f * s, rule);
     const char *footer = view->status[0] ? view->status : DRAW_HINTS;
-    draw_fit_text(footer, chars, line, sizeof(line));
-    text(&p, x0 + pad, footer_y + (footer_h - rh) * 0.5f + nudge, line,
-         view->status[0] ? a : dim);
+    fit_width(footer, FONT_SMALL, p.small_h, content, line, sizeof(line));
+    text(&p, FONT_SMALL, p.small_h, x0 + pad, footer_y + (footer_h - p.small_h) * 0.5f + nudge,
+         line, view->status[0] ? a : dim);
 
-    /* Description of the selected item, in a box beside the panel. */
+    /* Description of the selected item, in a card beside the panel. */
     if (bg && view->help[0]) {
         char lines[DESC_LINES][DRAW_TEXT];
-        float size = 0.9f * cw;
-        int count = wrap_text(view->help, DESC_CHARS, lines, DESC_LINES);
-        float glyph_h = size * FONT_ROWS / FONT_ADVANCE;
-        float line_h = glyph_h * 1.9f;
-        float box_w = DESC_CHARS * size + 2.0f * pad;
-        float box_h = 0.8f * rh + count * line_h + 0.3f * rh;
+        float card_w = DESC_W * s;
+        int count = wrap_width(view->help, FONT_SMALL, p.small_h, card_w - 2.0f * pad, lines,
+                               DESC_LINES);
+        float line_h = p.small_h * 1.15f;
+        float card_h = 12.0f * s + count * line_h + 12.0f * s;
         float gap = outside + 10.0f * s;
-        float bx = x0 - gap - box_w;
-        if (bx < 0.0f)
-            bx = x1 + gap;
-        float by = y0 + header_h;
-        if (count > 0 && bx + box_w <= DRAW_SCREEN_W && by + box_h <= DRAW_SCREEN_H) {
-            float strip = 4.0f * s;
-            shape(&p, bx, by, box_w, strip, strip, DRAW_ROUND_TOP, 0.0f, a);
-            shape(&p, bx, by + strip, box_w, box_h - strip, 6.0f * s, DRAW_ROUND_BOTTOM, 0.0f, body);
+        float cx = x0 - gap - card_w;
+        if (cx < 0.0f)
+            cx = x1 + gap;
+        float cy = y0 + header_h;
+        if (count > 0 && cx + card_w <= DRAW_SCREEN_W && cy + card_h <= DRAW_SCREEN_H) {
+            shape(&p, cx, cy, card_w, card_h, radius, DRAW_ROUND_ALL, 0.0f, panel);
+            shape(&p, cx, cy, 3.0f * s, card_h, 1.5f * s, DRAW_ROUND_ALL, 0.0f, a);
             for (int i = 0; i < count; i++)
-                sized_text(&p, bx + pad, by + 0.6f * rh + i * line_h, size, lines[i], white);
+                text(&p, FONT_SMALL, p.small_h, cx + pad, cy + 12.0f * s + i * line_h, lines[i],
+                     white);
         }
     }
 }

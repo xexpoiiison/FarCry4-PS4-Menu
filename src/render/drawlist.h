@@ -36,7 +36,8 @@ typedef struct {
     float radius;       /* rects: rounded corner radius, 0 for square */
     float line;         /* rects: outline thickness, 0 for filled */
     uint8_t corners;    /* rects: which corners the radius rounds, DRAW_ROUND_* */
-    float size;         /* text: letter width; 0 uses the list's char_w, centred in row_h */
+    float size;         /* text: line height in pixels, the top of the line at y */
+    uint8_t font;       /* text: FONT_SMALL, FONT_BODY or FONT_TITLE */
     char text[DRAW_TEXT];
 } DrawCommand;
 
@@ -45,13 +46,12 @@ typedef struct {
     bool visible;
     /* How the HUD backend draws this list (MenuTheme values). */
     uint8_t coords, layer;
-    float char_w, row_h; /* scaled letter and row size, for the pixel font */
     DrawCommand commands[DRAW_MAX_COMMANDS];
 } DrawList;
 
-/* Size of one character and one row, in 1920x1080 pixels, before scaling. */
+/* Text and row size, in 1920x1080 pixels, before scaling. */
 typedef struct {
-    float char_width;
+    float text_scale;     /* 1 draws the fonts at the size they were made */
     float row_height;
     float text_offset_y;  /* moves text down inside its row */
     bool backgrounds;     /* draw the panel rectangles */
@@ -62,7 +62,7 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
                  DrawList *out);
 
 /* Text helpers, exposed for tests. */
-float draw_text_width(const char *text, float char_width);
+float draw_text_width(const char *text, int font, float height);
 void draw_fit_text(const char *text, int max_chars, char *out, size_t size);
 
 /* ---- Triple buffer between the controller thread and the frame callback -- */

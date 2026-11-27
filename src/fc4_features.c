@@ -50,8 +50,8 @@ static int   s_renderer = RENDER_GAME;
 static int   s_coords = COORDS_1080P;
 static int   s_layer;
 static bool  s_backgrounds = true;
-static float s_char_width = 12.0f;
-static float s_row_height = 26.0f;
+static float s_text_size = 100.0f;
+static float s_row_height = 32.0f;
 static float s_text_offset = 0.0f;
 static char  s_draw_status[MENU_TEXT] = "Starting";
 
@@ -446,11 +446,11 @@ static MenuItem k_display_items[] = {
       .help = "Pick the one that puts the menu where it should be" },
     { .kind = ITEM_TOGGLE, .label = "Panel background", .key = "display.backgrounds",
       .toggle = &s_backgrounds, .toggle_default = true },
-    { .kind = ITEM_SLIDER, .label = "Letter width", .key = "display.char_width", .value = &s_char_width,
-      .min = 6, .max = 24, .step = 0.5f, .value_default = 12, .format = "%.1f px",
-      .help = "Size of the menu's letters" },
-    { .kind = ITEM_SLIDER, .label = "Row height", .key = "display.row_height", .value = &s_row_height,
-      .min = 12, .max = 48, .step = 1, .value_default = 26, .format = "%.0f px" },
+    { .kind = ITEM_SLIDER, .label = "Text size", .key = "display.text_size", .value = &s_text_size,
+      .min = 70, .max = 150, .step = 5, .value_default = 100, .format = "%.0f%%",
+      .help = "Size of the menu's text" },
+    { .kind = ITEM_SLIDER, .label = "Row height", .key = "display.row_h", .value = &s_row_height,
+      .min = 20, .max = 56, .step = 1, .value_default = 32, .format = "%.0f px" },
     { .kind = ITEM_SLIDER, .label = "Text offset", .key = "display.text_offset", .value = &s_text_offset,
       .min = -20, .max = 20, .step = 1, .value_default = 0, .format = "%+.0f px",
       .help = "Moves text up or down inside each row" },
@@ -478,7 +478,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.5" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.6" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -619,7 +619,7 @@ void features_theme(MenuTheme *theme)
     theme->coords = s_coords;
     theme->layer = s_layer;
     theme->backgrounds = s_backgrounds;
-    theme->char_width = s_char_width;
+    theme->text_scale = s_text_size / 100.0f;
     theme->row_height = s_row_height;
     theme->text_offset_y = s_text_offset;
 }
