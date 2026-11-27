@@ -482,6 +482,12 @@ static void test_next_layer(void)
 
 static QuadList g_quads;
 
+/* Box corners of an axis-aligned quad. */
+#define QX0(q) ((q)->x[QUAD_TOP_LEFT])
+#define QY0(q) ((q)->y[QUAD_TOP_LEFT])
+#define QX1(q) ((q)->x[QUAD_BOTTOM_RIGHT])
+#define QY1(q) ((q)->y[QUAD_BOTTOM_RIGHT])
+
 static void test_quads(void)
 {
     /* Every printable character has a glyph that moves the pen; unknown ones show '?'. */
@@ -521,17 +527,17 @@ static void test_quads(void)
     bool soft = false;
     for (int i = 0; i < text_quads; i++) {
         const Quad *q = &g_quads.quads[i];
-        CHECK(q->x0 >= 99.0f && q->y0 >= 50.0f && q->y1 <= 50.0f + body->line_height + 0.01f);
+        CHECK(QX0(q) >= 99.0f && QY0(q) >= 50.0f && QY1(q) <= 50.0f + body->line_height + 0.01f);
         CHECK(q->rgba[QUAD_TOP_LEFT][0] == 255);
         if (q->rgba[QUAD_TOP_LEFT][3] < 255)
             soft = true;
     }
     CHECK(soft);
     const Quad *r = &g_quads.quads[text_quads];
-    CHECK(r->x0 == 10.0f && r->x1 == 40.0f && r->rgba[QUAD_BOTTOM_RIGHT][3] == 128);
+    CHECK(QX0(r) == 10.0f && QX1(r) == 40.0f && r->rgba[QUAD_BOTTOM_RIGHT][3] == 128);
 
     quads_build(&list, 20.0f, 20.0f, &g_quads);
-    CHECK(g_quads.quads[text_quads].x0 == 200.0f && g_quads.quads[text_quads].y1 == 1200.0f);
+    CHECK(QX0(&g_quads.quads[text_quads]) == 200.0f && QY1(&g_quads.quads[text_quads]) == 1200.0f);
 
     /* A rounded rect stays inside its box and narrows at the corners. */
     list.count = 1;
@@ -542,9 +548,9 @@ static void test_quads(void)
     bool narrowed = false;
     for (int i = 0; i < g_quads.count; i++) {
         const Quad *q = &g_quads.quads[i];
-        CHECK(q->x0 >= 10.0f - 0.01f && q->x1 <= 40.0f + 0.01f);
-        CHECK(q->y0 >= 20.0f - 0.01f && q->y1 <= 60.0f + 0.01f);
-        if (q->x0 > 10.5f)
+        CHECK(QX0(q) >= 10.0f - 0.01f && QX1(q) <= 40.0f + 0.01f);
+        CHECK(QY0(q) >= 20.0f - 0.01f && QY1(q) <= 60.0f + 0.01f);
+        if (QX0(q) > 10.5f)
             narrowed = true;
     }
     CHECK(narrowed);
@@ -555,8 +561,32 @@ static void test_quads(void)
     quads_build(&list, 1.0f, 1.0f, &g_quads);
     for (int i = 0; i < g_quads.count; i++) {
         const Quad *q = &g_quads.quads[i];
-        bool covers_centre = q->x0 < 25.0f && q->x1 > 25.0f && q->y0 < 40.0f && q->y1 > 40.0f;
+        bool covers_centre = QX0(q) < 25.0f && QX1(q) > 25.0f && QY0(q) < 40.0f && QY1(q) > 40.0f;
         CHECK(!covers_centre);
+    }
+
+    /* A slanted box leans right at the top. */
+    list.commands[0].line = 0.0f;
+    list.commands[0].skew = 8.0f;
+    quads_build(&list, 1.0f, 1.0f, &g_quads);
+    CHECK(g_quads.count == 1);
+    CHECK(g_quads.quads[0].x[QUAD_TOP_LEFT] == 18.0f && g_quads.quads[0].x[QUAD_BOTTOM_LEFT] == 10.0f);
+
+    /* Icons are strokes inside their square. */
+    for (int icon = ICON_CROSS; icon <= ICON_ARROW_RIGHT; icon++) {
+        memset(&list.commands[0], 0, sizeof(list.commands[0]));
+        list.commands[0].kind = DRAW_ICON;
+        list.commands[0].icon = (uint8_t)icon;
+        list.commands[0].x = 100.0f;
+        list.commands[0].y = 100.0f;
+        list.commands[0].w = list.commands[0].h = 20.0f;
+        list.commands[0].color[3] = 1.0f;
+        quads_build(&list, 1.0f, 1.0f, &g_quads);
+        CHECK(g_quads.count > 0);
+        for (int i = 0; i < g_quads.count; i++)
+            for (int k = 0; k < 4; k++)
+                CHECK(g_quads.quads[i].x[k] > 98.0f && g_quads.quads[i].x[k] < 122.0f &&
+                      g_quads.quads[i].y[k] > 98.0f && g_quads.quads[i].y[k] < 122.0f);
     }
 
     list.visible = false;
@@ -578,8 +608,8 @@ static void test_layout(void)
     draw_layout(&view, &theme, &metrics, NULL, &g_list);
     CHECK(g_list.visible);
     CHECK(g_list.count > 10 && g_list.count <= DRAW_MAX_COMMANDS);
-    CHECK(find_text(&g_list, "FC4 Menu") != NULL);
-    CHECK(find_text(&g_list, "1 / 6") != NULL);
+    CHECK(find_text(&g_list, "FC4 MENU") != NULL);
+    CHECK(find_text(&g_list, "01 / 06") != NULL);
     CHECK(find_text(&g_list, "Player") != NULL);
     CHECK(find_text(&g_list, "About") != NULL);
     CHECK(inside_screen(&g_list));
@@ -588,17 +618,20 @@ static void test_layout(void)
     bool highlight = false;
     for (int i = 0; i < g_list.count; i++) {
         const DrawCommand *c = &g_list.commands[i];
-        if (c->kind == DRAW_RECT && c->gradient == DRAW_GRADIENT_HORIZONTAL && c->radius > 0.0f &&
-            c->h > metrics.row_height - 4.01f && c->h < metrics.row_height)
+        if (c->kind == DRAW_RECT && c->skew > 0.0f && c->h > metrics.row_height - 4.01f &&
+            c->h < metrics.row_height)
             highlight = true;
     }
     CHECK(highlight);
-    CHECK(find_text(&g_list, "by XeX") != NULL);
-    CHECK(find_text(&g_list, "Select") != NULL);
+    CHECK(find_text(&g_list, "XEX POIIISON") != NULL);
+    CHECK(find_text(&g_list, "SELECT") != NULL);
 
     /* Labels sit left of their values, all on one row. */
     const DrawCommand *player = find_text(&g_list, "Player");
-    const DrawCommand *arrow = find_text(&g_list, ">");
+    const DrawCommand *arrow = NULL;
+    for (int i = 0; i < g_list.count && !arrow; i++)
+        if (g_list.commands[i].kind == DRAW_ICON && g_list.commands[i].icon == ICON_CHEVRON)
+            arrow = &g_list.commands[i];
     CHECK(player && arrow && arrow->x > player->x);
 
     /* Sliders draw a track and a fill. */

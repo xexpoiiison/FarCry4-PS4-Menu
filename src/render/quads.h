@@ -14,8 +14,8 @@
 enum { QUAD_TOP_LEFT, QUAD_TOP_RIGHT, QUAD_BOTTOM_RIGHT, QUAD_BOTTOM_LEFT };
 
 typedef struct {
-    float x0, y0, x1, y1;
-    uint8_t rgba[4][4]; /* a colour per corner, QUAD_* order */
+    float x[4], y[4];   /* corners in QUAD_* order (any convex shape, not only boxes) */
+    uint8_t rgba[4][4]; /* a colour per corner */
 } Quad;
 
 typedef struct {

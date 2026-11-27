@@ -31,7 +31,22 @@
 typedef enum {
     DRAW_RECT,
     DRAW_TEXT_LINE,
+    DRAW_ICON,
 } DrawKind;
+
+/* Drawn icons (DRAW_ICON): x, y is the top-left of a square of side w. */
+enum {
+    ICON_CROSS,       /* PlayStation buttons */
+    ICON_CIRCLE,
+    ICON_SQUARE,
+    ICON_TRIANGLE,
+    ICON_LEFT_RIGHT,  /* d-pad left / right */
+    ICON_UP_DOWN,
+    ICON_CHEVRON,     /* > */
+    ICON_CHECK,
+    ICON_ARROW_LEFT,  /* filled triangles */
+    ICON_ARROW_RIGHT,
+};
 
 typedef struct {
     DrawKind kind;
@@ -42,6 +57,9 @@ typedef struct {
     uint8_t corners;    /* rects: which corners the radius rounds, DRAW_ROUND_* */
     uint8_t gradient;   /* rects: DRAW_GRADIENT_*, from color to color2 */
     float color2[4];
+    float skew;         /* rects: the top edge sits this far right of the bottom edge */
+    float tracking;     /* text: extra pixels between letters */
+    uint8_t icon;       /* icons: ICON_* */
     float size;         /* text: line height in pixels, the top of the line at y */
     uint8_t font;       /* text: FONT_SMALL, FONT_BODY or FONT_TITLE */
     char text[DRAW_TEXT];

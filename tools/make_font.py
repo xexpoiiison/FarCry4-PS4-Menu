@@ -5,7 +5,7 @@ coverage, so the HUD backend can draw text with plain coloured quads.
 
 Pure Python, no dependencies:
 
-    python tools/make_font.py Roboto-Regular.ttf Roboto-Medium.ttf Roboto-Bold.ttf
+    python tools/make_font.py Roboto-Regular.ttf Roboto-Medium.ttf Roboto-BoldCondensed.ttf
 
 The menu uses Roboto (Apache License 2.0, see docs/fonts.md).
 """
@@ -348,11 +348,13 @@ def emit(faces, out_path):
 def main():
     if len(sys.argv) != 4:
         sys.exit(__doc__)
-    regular, medium, bold = sys.argv[1:]
+    regular, medium, condensed = sys.argv[1:]
+    # Order matches FONT_SMALL, FONT_BODY, FONT_TITLE, FONT_CAPS in font.h.
     faces = [
         ("small", build_face(regular, 15.0)),
         ("body", build_face(medium, 18.0)),
-        ("title", build_face(bold, 34.0)),
+        ("title", build_face(condensed, 38.0)),
+        ("caps", build_face(condensed, 15.0)),
     ]
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out = os.path.join(root, "src", "render", "font_data.c")

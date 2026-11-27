@@ -11,7 +11,7 @@
 #define FONT_LAST   126
 #define FONT_GLYPHS (FONT_LAST - FONT_FIRST + 1)
 
-enum { FONT_SMALL, FONT_BODY, FONT_TITLE, FONT_FACES };
+enum { FONT_SMALL, FONT_BODY, FONT_TITLE, FONT_CAPS, FONT_FACES };
 
 typedef struct {
     int8_t x;          /* from the pen position */
@@ -43,3 +43,6 @@ const FontGlyph *font_glyph_of(const FontFace *face, char c);
 
 /* Width of text drawn with lines `height` pixels tall. */
 float font_text_width(int face, const char *text, float height);
+
+/* Same, with `tracking` extra pixels between letters. */
+float font_text_width_tracked(int face, const char *text, float height, float tracking);

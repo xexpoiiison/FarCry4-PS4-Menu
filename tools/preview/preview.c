@@ -58,29 +58,46 @@ static void background(void)
     }
 }
 
-static void blend_quad(const Quad *q)
+/* Fills one triangle like the GPU: pixel centres inside, colours interpolated. */
+static void blend_triangle(const Quad *q, int a, int b, int c)
 {
-    int x0 = (int)(q->x0 + 0.5f), x1 = (int)(q->x1 + 0.5f);
-    int y0 = (int)(q->y0 + 0.5f), y1 = (int)(q->y1 + 0.5f);
+    float ax = q->x[a], ay = q->y[a], bx = q->x[b], by = q->y[b], cx = q->x[c], cy = q->y[c];
+    float area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (area == 0.0f)
+        return;
+    float minx = ax < bx ? ax : bx, maxx = ax > bx ? ax : bx;
+    float miny = ay < by ? ay : by, maxy = ay > by ? ay : by;
+    if (cx < minx) minx = cx;
+    if (cx > maxx) maxx = cx;
+    if (cy < miny) miny = cy;
+    if (cy > maxy) maxy = cy;
+    int x0 = (int)minx - 1, x1 = (int)maxx + 1, y0 = (int)miny - 1, y1 = (int)maxy + 1;
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
-    if (x1 > W) x1 = W;
-    if (y1 > H) y1 = H;
-    float w = q->x1 - q->x0, h = q->y1 - q->y0;
-    for (int y = y0; y < y1; y++) {
-        float v = h > 0 ? (y + 0.5f - q->y0) / h : 0;
-        for (int x = x0; x < x1; x++) {
-            float u = w > 0 ? (x + 0.5f - q->x0) / w : 0;
-            float c[4];
-            for (int i = 0; i < 4; i++) {
-                float top = q->rgba[QUAD_TOP_LEFT][i] + (q->rgba[QUAD_TOP_RIGHT][i] - q->rgba[QUAD_TOP_LEFT][i]) * u;
-                float bottom = q->rgba[QUAD_BOTTOM_LEFT][i] + (q->rgba[QUAD_BOTTOM_RIGHT][i] - q->rgba[QUAD_BOTTOM_LEFT][i]) * u;
-                c[i] = (top + (bottom - top) * v) / 255.0f;
-            }
+    if (x1 > W - 1) x1 = W - 1;
+    if (y1 > H - 1) y1 = H - 1;
+    for (int y = y0; y <= y1; y++) {
+        float py = y + 0.5f;
+        for (int x = x0; x <= x1; x++) {
+            float px = x + 0.5f;
+            float wa = ((bx - px) * (cy - py) - (by - py) * (cx - px)) / area;
+            float wb = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) / area;
+            float wc = 1.0f - wa - wb;
+            if (wa < 0.0f || wb < 0.0f || wc < 0.0f)
+                continue;
+            float col[4];
+            for (int i = 0; i < 4; i++)
+                col[i] = (wa * q->rgba[a][i] + wb * q->rgba[b][i] + wc * q->rgba[c][i]) / 255.0f;
             for (int i = 0; i < 3; i++)
-                g_canvas[y][x][i] = c[i] * c[3] + g_canvas[y][x][i] * (1.0f - c[3]);
+                g_canvas[y][x][i] = col[i] * col[3] + g_canvas[y][x][i] * (1.0f - col[3]);
         }
     }
+}
+
+static void blend_quad(const Quad *q)
+{
+    blend_triangle(q, QUAD_TOP_LEFT, QUAD_TOP_RIGHT, QUAD_BOTTOM_RIGHT);
+    blend_triangle(q, QUAD_TOP_LEFT, QUAD_BOTTOM_RIGHT, QUAD_BOTTOM_LEFT);
 }
 
 /* ---- PNG (stored deflate blocks, no compression library needed) ---------- */
@@ -203,10 +220,12 @@ static void render(const char *folder, const char *name, float x, const DrawAnim
     for (int i = 0; i < g_quads.count; i++) {
         const Quad *q = &g_quads.quads[i];
         blend_quad(q);
-        if (q->x0 < minx) minx = q->x0;
-        if (q->y0 < miny) miny = q->y0;
-        if (q->x1 > maxx) maxx = q->x1;
-        if (q->y1 > maxy) maxy = q->y1;
+        for (int k = 0; k < 4; k++) {
+            if (q->x[k] < minx) minx = q->x[k];
+            if (q->y[k] < miny) miny = q->y[k];
+            if (q->x[k] > maxx) maxx = q->x[k];
+            if (q->y[k] > maxy) maxy = q->y[k];
+        }
     }
     int cx = (int)minx - 40, cy = (int)miny - 40;
     int cw = (int)maxx + 40 - cx, ch = (int)maxy + 40 - cy;

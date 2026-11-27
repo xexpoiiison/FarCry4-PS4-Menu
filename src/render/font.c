@@ -26,3 +26,12 @@ float font_text_width(int face_id, const char *text, float height)
         width += font_glyph_of(face, *c)->advance / 16.0f;
     return width * scale;
 }
+
+float font_text_width_tracked(int face, const char *text, float height, float tracking)
+{
+    float width = font_text_width(face, text, height);
+    int length = 0;
+    for (const char *c = text; c && *c; c++)
+        length++;
+    return length > 1 ? width + tracking * (float)(length - 1) : width;
+}

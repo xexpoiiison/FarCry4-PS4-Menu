@@ -125,13 +125,12 @@ static void scale_for(int coords, float *sx, float *sy)
 
 static void put_quad(HudVertex *v, const Quad *q)
 {
-    const float xs[VERTS_PER_QUAD] = { q->x0, q->x1, q->x1, q->x0, q->x1, q->x0 };
-    const float ys[VERTS_PER_QUAD] = { q->y0, q->y0, q->y1, q->y0, q->y1, q->y1 };
+    /* Two triangles: top-left, top-right, bottom-right and top-left, bottom-right, bottom-left. */
     const int corner[VERTS_PER_QUAD] = { QUAD_TOP_LEFT, QUAD_TOP_RIGHT, QUAD_BOTTOM_RIGHT,
                                          QUAD_TOP_LEFT, QUAD_BOTTOM_RIGHT, QUAD_BOTTOM_LEFT };
     for (int i = 0; i < VERTS_PER_QUAD; i++) {
-        v[i].x = xs[i];
-        v[i].y = ys[i];
+        v[i].x = q->x[corner[i]];
+        v[i].y = q->y[corner[i]];
         v[i].u = 0.0f;
         v[i].v = 0.0f;
         memcpy(v[i].rgba, q->rgba[corner[i]], sizeof(v[i].rgba));

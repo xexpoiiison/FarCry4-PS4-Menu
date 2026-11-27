@@ -2,6 +2,8 @@
 
 #include "font.h"
 
+#include <string.h>
+
 /* Rounded corners are drawn as horizontal strips, this many per corner. */
 #define CORNER_STRIPS 8
 
@@ -10,6 +12,7 @@ typedef struct {
     float from[4], to[4];
     uint8_t gradient;
     float x0, y0, x1, y1;
+    float skew; /* x shift at the top of the box, falling to 0 at the bottom */
 } Paint;
 
 /* sqrt without libm: a few Newton steps are plenty for pixel positions. */
@@ -57,20 +60,57 @@ static void paint_at(const Paint *paint, float x, float y, uint8_t out[4])
         out[i] = to_byte(paint->from[i] + (paint->to[i] - paint->from[i]) * t);
 }
 
+/* Any convex four-cornered shape (a triangle when two corners meet). */
+static void add_points(QuadList *out, const float xs[4], const float ys[4], const Paint *paint,
+                       float sx, float sy)
+{
+    if (out->count >= QUADS_MAX)
+        return;
+    Quad *quad = &out->quads[out->count++];
+    for (int i = 0; i < 4; i++) {
+        paint_at(paint, xs[i], ys[i], quad->rgba[i]);
+        quad->x[i] = xs[i] * sx;
+        quad->y[i] = ys[i] * sy;
+    }
+}
+
+/* A box, leaning by the paint's skew. */
 static void add(QuadList *out, float x0, float y0, float x1, float y1, const Paint *paint,
                 float sx, float sy)
 {
-    if (out->count >= QUADS_MAX || x1 <= x0 || y1 <= y0)
+    if (x1 <= x0 || y1 <= y0)
         return;
-    Quad *quad = &out->quads[out->count++];
-    quad->x0 = x0 * sx;
-    quad->y0 = y0 * sy;
-    quad->x1 = x1 * sx;
-    quad->y1 = y1 * sy;
-    paint_at(paint, x0, y0, quad->rgba[QUAD_TOP_LEFT]);
-    paint_at(paint, x1, y0, quad->rgba[QUAD_TOP_RIGHT]);
-    paint_at(paint, x1, y1, quad->rgba[QUAD_BOTTOM_RIGHT]);
-    paint_at(paint, x0, y1, quad->rgba[QUAD_BOTTOM_LEFT]);
+    float lean0 = 0.0f, lean1 = 0.0f;
+    if (paint->skew != 0.0f && paint->y1 > paint->y0) {
+        lean0 = paint->skew * (paint->y1 - y0) / (paint->y1 - paint->y0);
+        lean1 = paint->skew * (paint->y1 - y1) / (paint->y1 - paint->y0);
+    }
+    const float xs[4] = { x0 + lean0, x1 + lean0, x1 + lean1, x0 + lean1 };
+    const float ys[4] = { y0, y0, y1, y1 };
+    add_points(out, xs, ys, paint, sx, sy);
+}
+
+/* A straight stroke of width t from (ax, ay) to (bx, by), with square ends. */
+static void add_line(QuadList *out, float ax, float ay, float bx, float by, float t,
+                     const Paint *paint, float sx, float sy)
+{
+    float dx = bx - ax, dy = by - ay;
+    float length = root(dx * dx + dy * dy);
+    if (length <= 0.0f)
+        return;
+    float nx = -dy / length * t * 0.5f, ny = dx / length * t * 0.5f;
+    float ex = dx / length * t * 0.5f, ey = dy / length * t * 0.5f;
+    const float xs[4] = { ax - ex + nx, bx + ex + nx, bx + ex - nx, ax - ex - nx };
+    const float ys[4] = { ay - ey + ny, by + ey + ny, by + ey - ny, ay - ey - ny };
+    add_points(out, xs, ys, paint, sx, sy);
+}
+
+static void add_triangle(QuadList *out, float ax, float ay, float bx, float by, float cx, float cy,
+                         const Paint *paint, float sx, float sy)
+{
+    const float xs[4] = { ax, bx, cx, cx };
+    const float ys[4] = { ay, by, cy, cy };
+    add_points(out, xs, ys, paint, sx, sy);
 }
 
 typedef struct {
@@ -189,6 +229,7 @@ static void add_text(QuadList *out, const DrawCommand *command, float sx, float 
     for (int i = 0; i < 4; i++)
         paint.from[i] = paint.to[i] = command->color[i];
     paint.gradient = DRAW_GRADIENT_NONE;
+    paint.skew = 0.0f;
 
     float alpha = command->color[3];
     for (const char *c = command->text; *c; c++) {
@@ -201,7 +242,88 @@ static void add_text(QuadList *out, const DrawCommand *command, float sx, float 
             float y0 = top + run->y * scale;
             add(out, x0, y0, x0 + run->w * scale, y0 + run->h * scale, &paint, sx, sy);
         }
-        pen += glyph->advance / 16.0f * scale;
+        pen += glyph->advance / 16.0f * scale + command->tracking;
+    }
+}
+
+/* Ring of thickness t around a circle of diameter d at (x, y). */
+static void add_ring(QuadList *out, float x, float y, float d, float t, const Paint *paint,
+                     float sx, float sy)
+{
+    DrawCommand ring;
+    memset(&ring, 0, sizeof(ring));
+    ring.x = x;
+    ring.y = y;
+    ring.w = ring.h = d;
+    ring.radius = d * 0.5f;
+    ring.corners = DRAW_ROUND_ALL;
+    ring.line = t;
+    add_rect(out, &ring, paint, sx, sy);
+}
+
+static void add_icon(QuadList *out, const DrawCommand *command, const Paint *paint, float sx,
+                     float sy)
+{
+    float x = command->x, y = command->y, d = command->w;
+    float t = d * 0.13f;
+    if (t < 1.5f)
+        t = 1.5f;
+    float m = d * 0.18f; /* inset of strokes from the box */
+    switch (command->icon) {
+    case ICON_CROSS:
+        add_line(out, x + m, y + m, x + d - m, y + d - m, t, paint, sx, sy);
+        add_line(out, x + d - m, y + m, x + m, y + d - m, t, paint, sx, sy);
+        break;
+    case ICON_CIRCLE:
+        add_ring(out, x + d * 0.08f, y + d * 0.08f, d * 0.84f, t, paint, sx, sy);
+        break;
+    case ICON_SQUARE: {
+        DrawCommand box;
+        memset(&box, 0, sizeof(box));
+        box.x = x + d * 0.14f;
+        box.y = y + d * 0.14f;
+        box.w = box.h = d * 0.72f;
+        box.radius = 0.0f;
+        box.corners = DRAW_ROUND_ALL;
+        box.line = t;
+        add_rect(out, &box, paint, sx, sy);
+        break;
+    }
+    case ICON_TRIANGLE: {
+        float top = y + d * 0.12f, base = y + d * 0.84f;
+        add_line(out, x + d * 0.5f, top, x + d * 0.1f, base, t, paint, sx, sy);
+        add_line(out, x + d * 0.1f, base, x + d * 0.9f, base, t, paint, sx, sy);
+        add_line(out, x + d * 0.9f, base, x + d * 0.5f, top, t, paint, sx, sy);
+        break;
+    }
+    case ICON_LEFT_RIGHT:
+        add_triangle(out, x, y + d * 0.5f, x + d * 0.38f, y + d * 0.2f, x + d * 0.38f, y + d * 0.8f,
+                     paint, sx, sy);
+        add_triangle(out, x + d, y + d * 0.5f, x + d * 0.62f, y + d * 0.8f, x + d * 0.62f,
+                     y + d * 0.2f, paint, sx, sy);
+        break;
+    case ICON_UP_DOWN:
+        add_triangle(out, x + d * 0.5f, y, x + d * 0.8f, y + d * 0.38f, x + d * 0.2f, y + d * 0.38f,
+                     paint, sx, sy);
+        add_triangle(out, x + d * 0.5f, y + d, x + d * 0.2f, y + d * 0.62f, x + d * 0.8f,
+                     y + d * 0.62f, paint, sx, sy);
+        break;
+    case ICON_CHEVRON:
+        add_line(out, x + d * 0.32f, y + d * 0.18f, x + d * 0.68f, y + d * 0.5f, t, paint, sx, sy);
+        add_line(out, x + d * 0.68f, y + d * 0.5f, x + d * 0.32f, y + d * 0.82f, t, paint, sx, sy);
+        break;
+    case ICON_CHECK:
+        add_line(out, x + d * 0.16f, y + d * 0.52f, x + d * 0.4f, y + d * 0.76f, t, paint, sx, sy);
+        add_line(out, x + d * 0.4f, y + d * 0.76f, x + d * 0.86f, y + d * 0.26f, t, paint, sx, sy);
+        break;
+    case ICON_ARROW_LEFT:
+        add_triangle(out, x + d * 0.2f, y + d * 0.5f, x + d * 0.75f, y + d * 0.15f, x + d * 0.75f,
+                     y + d * 0.85f, paint, sx, sy);
+        break;
+    case ICON_ARROW_RIGHT:
+        add_triangle(out, x + d * 0.8f, y + d * 0.5f, x + d * 0.25f, y + d * 0.85f, x + d * 0.25f,
+                     y + d * 0.15f, paint, sx, sy);
+        break;
     }
 }
 
@@ -228,6 +350,10 @@ void quads_build(const DrawList *list, float scale_x, float scale_y, QuadList *o
         paint.y0 = command->y;
         paint.x1 = command->x + command->w;
         paint.y1 = command->y + command->h;
-        add_rect(out, command, &paint, scale_x, scale_y);
+        paint.skew = command->kind == DRAW_RECT ? command->skew : 0.0f;
+        if (command->kind == DRAW_ICON)
+            add_icon(out, command, &paint, scale_x, scale_y);
+        else
+            add_rect(out, command, &paint, scale_x, scale_y);
     }
 }
