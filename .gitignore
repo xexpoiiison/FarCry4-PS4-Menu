@@ -1,0 +1,16 @@
+build/
+bin/
+SDK/
+
+# Game files and reverse engineering databases must never be committed.
+eboot*
+*.elf
+*.oelf
+*.prx
+*.i64
+*.idb
+*.id0
+*.id1
+*.id2
+*.nam
+*.til
