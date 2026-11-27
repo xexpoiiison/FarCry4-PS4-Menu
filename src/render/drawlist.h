@@ -2,8 +2,8 @@
  * The menu as a list of rectangles and text lines, laid out in a 1920x1080
  * screen. Pure C, so the layout is unit tested on the build machine.
  *
- * The controller thread builds a list and publishes it; the game's frame
- * callback takes the newest one and draws it (render_engine.c). A lock-free
+ * The controller thread builds a list and publishes it; the game's HUD
+ * renderer takes the newest one and draws it (render_hud.c). A lock-free
  * triple buffer passes lists between the two threads.
  */
 #pragma once
@@ -35,8 +35,9 @@ typedef struct {
 typedef struct {
     int count;
     bool visible;
-    /* How the frame callback hands this list to the engine (MenuTheme values). */
-    uint8_t text_mode, coords, shape_mode;
+    /* How the HUD backend draws this list (MenuTheme values). */
+    uint8_t coords, layer;
+    float char_w, row_h; /* scaled letter and row size, for the pixel font */
     DrawCommand commands[DRAW_MAX_COMMANDS];
 } DrawList;
 

@@ -3,6 +3,8 @@
 #include "../src/menu/config.h"
 #include "../src/menu/menu.h"
 #include "../src/render/drawlist.h"
+#include "../src/render/font5x7.h"
+#include "../src/render/quads.h"
 #include "../src/render/render_text.h"
 #include "game_fake.h"
 
@@ -457,20 +459,64 @@ static bool inside_screen(const DrawList *list, float char_width)
 
 static DrawList g_list;
 
-static void test_draw_setup_cycle(void)
+static void test_next_layer(void)
 {
     start();
     MenuTheme theme;
     features_theme(&theme);
-    int text = theme.text_mode, coords = theme.coords;
-    const char *message = features_cycle_draw_setup(&g_state);
-    CHECK(strstr(message, "2/9") != NULL);
+    int layer = theme.layer;
+    const char *message = features_next_layer(&g_state, 3);
+    CHECK(strstr(message, "of 3") != NULL);
     features_theme(&theme);
-    CHECK(theme.text_mode == text && theme.coords == coords + 1);
-    for (int i = 0; i < 8; i++)
-        features_cycle_draw_setup(&g_state);
+    CHECK(theme.layer == (layer + 1) % 3);
+    features_next_layer(&g_state, 3);
+    features_next_layer(&g_state, 3);
     features_theme(&theme);
-    CHECK(theme.text_mode == text && theme.coords == coords);
+    CHECK(theme.layer == layer);
+    features_next_layer(&g_state, 0); /* no layers seen yet: stays on the first */
+    features_theme(&theme);
+    CHECK(theme.layer == 0);
+}
+
+static QuadList g_quads;
+
+static void test_quads(void)
+{
+    CHECK(font_glyph('A')[0] == 0x7E);
+    CHECK(font_glyph((char)1) == font_glyph('?'));
+
+    DrawList list;
+    memset(&list, 0, sizeof(list));
+    list.visible = true;
+    list.char_w = 12.0f;
+    list.row_h = 30.0f;
+    list.count = 2;
+    list.commands[0].kind = DRAW_TEXT_LINE;
+    list.commands[0].x = 100.0f;
+    list.commands[0].y = 50.0f;
+    snprintf(list.commands[0].text, sizeof(list.commands[0].text), "I");
+    list.commands[0].color[3] = 1.0f;
+    list.commands[1].kind = DRAW_RECT;
+    list.commands[1].x = 10.0f;
+    list.commands[1].y = 20.0f;
+    list.commands[1].w = 30.0f;
+    list.commands[1].h = 40.0f;
+    list.commands[1].color[0] = 1.0f;
+    list.commands[1].color[3] = 0.5f;
+
+    quads_build(&list, 1.0f, 1.0f, &g_quads);
+    /* The rect first, then 'I': top bar, stem, bottom bar on columns 1..3. */
+    CHECK(g_quads.count == 1 + 5);
+    CHECK(g_quads.quads[0].x0 == 10.0f && g_quads.quads[0].x1 == 40.0f);
+    CHECK(g_quads.quads[0].rgba[0] == 255 && g_quads.quads[0].rgba[3] == 128);
+    CHECK(g_quads.quads[1].x0 == 102.0f && g_quads.quads[1].y0 == 58.0f);
+
+    quads_build(&list, 20.0f, 20.0f, &g_quads);
+    CHECK(g_quads.quads[0].x0 == 200.0f && g_quads.quads[0].y1 == 1200.0f);
+
+    list.visible = false;
+    quads_build(&list, 1.0f, 1.0f, &g_quads);
+    CHECK(g_quads.count == 0);
 }
 
 static void test_layout(void)
@@ -607,7 +653,8 @@ int main(void)
     test_text_output();
     test_visible_rows();
     test_layout();
-    test_draw_setup_cycle();
+    test_next_layer();
+    test_quads();
     test_fit_text();
     test_exchange();
 

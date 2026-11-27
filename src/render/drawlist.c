@@ -155,6 +155,8 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
         cw = 1.0f;
     if (rh < 4.0f)
         rh = 4.0f;
+    out->char_w = cw;
+    out->row_h = rh;
 
     Painter p = { out, clamp01(theme->panel_opacity), { 0 } };
     set_color(p.accent, theme->accent_r / 255.0f, theme->accent_g / 255.0f,

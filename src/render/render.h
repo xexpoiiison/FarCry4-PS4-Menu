@@ -1,7 +1,7 @@
 /*
  * Draws the menu. Two backends:
- *   - in-game: the engine's own debug text and triangles, drawn from the
- *     game's frame callback (render_engine.c);
+ *   - in-game: colored quads (panel and pixel-font text) added to the game's
+ *     own HUD renderer at the end of each HUD frame (render_hud.c);
  *   - notifications: PS4 system notifications, as a fallback.
  * Settings > Display > Draw with picks one or both.
  */
@@ -13,7 +13,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Checks the engine draw functions and hooks the frame callback. */
+/* Checks the HUD renderer classes and hooks their end of frame. */
 bool render_init(uint64_t base_address);
 void render_shutdown(void);
 
@@ -22,6 +22,9 @@ const char *render_status(void);
 
 /* Call once per controller sample. */
 void render_frame(const MenuState *state, const MenuTheme *theme);
+
+/* HUD layers (renderers) seen so far; the touchpad picks one to draw on. */
+int render_layer_count(void);
 
 /* How often the game ran the frame hook, and how often it drew the menu. */
 void render_counters(uint32_t *frames, uint32_t *drawn);

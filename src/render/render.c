@@ -8,6 +8,7 @@
 #define RELAYOUT_TICKS 10
 
 static bool g_engine_ready;
+static DrawExchange g_exchange;
 static const char *g_status = "Not started";
 
 static uint32_t g_laid_revision = UINT32_MAX;
@@ -17,14 +18,15 @@ static int g_relayout;
 
 bool render_init(uint64_t base_address)
 {
-    g_engine_ready = engine_init(base_address, &g_status);
+    draw_exchange_init(&g_exchange);
+    g_engine_ready = hud_init(base_address, &g_exchange, &g_status);
     return g_engine_ready;
 }
 
 void render_shutdown(void)
 {
     if (g_engine_ready)
-        engine_shutdown();
+        hud_shutdown();
     g_engine_ready = false;
 }
 
@@ -32,7 +34,12 @@ void render_counters(uint32_t *frames, uint32_t *drawn)
 {
     *frames = *drawn = 0;
     if (g_engine_ready)
-        engine_counters(frames, drawn);
+        hud_counters(frames, drawn);
+}
+
+int render_layer_count(void)
+{
+    return g_engine_ready ? hud_layer_count() : 0;
 }
 
 const char *render_status(void)
@@ -42,7 +49,7 @@ const char *render_status(void)
 
 static void publish_layout(const MenuState *state, const MenuTheme *theme, bool visible)
 {
-    DrawExchange *exchange = engine_exchange();
+    DrawExchange *exchange = &g_exchange;
     DrawList *list = draw_exchange_back(exchange);
 
     if (visible) {
@@ -59,9 +66,8 @@ static void publish_layout(const MenuState *state, const MenuTheme *theme, bool 
         list->count = 0;
         list->visible = false;
     }
-    list->text_mode = (uint8_t)theme->text_mode;
     list->coords = (uint8_t)theme->coords;
-    list->shape_mode = (uint8_t)theme->shape_mode;
+    list->layer = (uint8_t)theme->layer;
     draw_exchange_publish(exchange);
 
     g_laid_revision = state->revision;

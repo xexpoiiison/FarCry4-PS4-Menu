@@ -9,11 +9,11 @@
 /* Where the menu is drawn (Settings > Display > Draw with). */
 enum { RENDER_BOTH, RENDER_GAME, RENDER_NOTIFY };
 
-/* How text reaches the engine's debug text (Settings > Display > Text mode). */
-enum { TEXT_SCREEN, TEXT_SCREEN_HUD, TEXT_WORLD };
+/* Units of the HUD layer the menu draws into (Settings > Display > Coordinates). */
+enum { COORDS_1080P, COORDS_720P, COORDS_UNIT, COORDS_TWIPS };
 
-/* Units the engine expects for positions (Settings > Display > Coordinates). */
-enum { COORDS_1080P, COORDS_720P, COORDS_UNIT };
+/* How many of the game's HUD layers the menu can pick from. */
+#define HUD_LAYERS 8
 
 typedef struct {
     uint8_t accent_r, accent_g, accent_b;
@@ -22,9 +22,8 @@ typedef struct {
     float scale;         /* 0.5..1.5 */
 
     int renderer;        /* RENDER_* */
-    int text_mode;       /* TEXT_* */
     int coords;          /* COORDS_* */
-    int shape_mode;      /* 0 or 1, passed to the engine's triangle call */
+    int layer;           /* which HUD layer draws the menu, 0 .. HUD_LAYERS-1 */
     bool backgrounds;
     float char_width;    /* 1920x1080 pixels at scale 1 */
     float row_height;
@@ -34,9 +33,10 @@ typedef struct {
 /* Shown under Settings > Display, e.g. "Ready" or why in-game drawing is off. */
 void features_set_draw_status(const char *status);
 
-/* Touchpad while the menu is open: steps Text mode and Coordinates together, so
- * the panel can be found without seeing the menu. Returns a short status line. */
-const char *features_cycle_draw_setup(MenuState *state);
+/* Touchpad while the menu is open: moves the menu to the next of the HUD layers
+ * the game has drawn so far (layers > 0), so the right one can be found without
+ * seeing the menu. Returns a short status line. */
+const char *features_next_layer(MenuState *state, int layers);
 
 /* Builds the tree, loads saved settings from config_path (if any) and initialises state. */
 void features_init(MenuState *state, const char *config_path);

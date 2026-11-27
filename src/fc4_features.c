@@ -47,11 +47,10 @@ static float s_pos_x = 6.0f, s_pos_y = 14.0f;
 static float s_scale = 100.0f;
 
 static int   s_renderer = RENDER_GAME;
-static int   s_text_mode = TEXT_SCREEN;
 static int   s_coords = COORDS_1080P;
-static int   s_shape_mode = 1;
+static int   s_layer;
 static bool  s_backgrounds = true;
-static float s_char_width = 11.0f;
+static float s_char_width = 12.0f;
 static float s_row_height = 26.0f;
 static float s_text_offset = 0.0f;
 static char  s_draw_status[MENU_TEXT] = "Starting";
@@ -413,10 +412,8 @@ static Menu k_controls = { "Controls", k_controls_items, COUNT_OF(k_controls_ite
 
 static const char *const k_renderer_names[] = { "Game + notifications", "Game only", "Notifications only" };
 
-#define DRAW_SETUPS 9 /* every Text mode with every Coordinates choice */
-static const char *const k_text_mode_names[] = { "Screen", "Screen (HUD)", "World" };
-static const char *const k_coords_names[] = { "1920 x 1080", "1280 x 720", "0 to 1" };
-static const char *const k_shape_mode_names[] = { "A", "B" };
+static const char *const k_coords_names[] = { "1920 x 1080", "1280 x 720", "0 to 1", "Twips" };
+static const char *const k_layer_names[HUD_LAYERS] = { "1", "2", "3", "4", "5", "6", "7", "8" };
 
 static void describe_draw_status(const MenuItem *item, char *out, size_t size)
 {
@@ -437,20 +434,17 @@ static MenuItem k_display_items[] = {
       .options = k_renderer_names, .option_count = COUNT_OF(k_renderer_names),
       .index_default = RENDER_GAME,
       .help = "Notifications only if the panel never shows" },
-    { .kind = ITEM_LIST, .label = "Text mode", .key = "display.text_mode", .index = &s_text_mode,
-      .options = k_text_mode_names, .option_count = COUNT_OF(k_text_mode_names),
-      .help = "Try each one if the text does not show" },
+    { .kind = ITEM_LIST, .label = "HUD layer", .key = "display.layer", .index = &s_layer,
+      .options = k_layer_names, .option_count = COUNT_OF(k_layer_names),
+      .help = "Touchpad also steps through the layers" },
     { .kind = ITEM_LIST, .label = "Coordinates", .key = "display.coords", .index = &s_coords,
       .options = k_coords_names, .option_count = COUNT_OF(k_coords_names),
       .help = "Pick the one that puts the menu where it should be" },
     { .kind = ITEM_TOGGLE, .label = "Panel background", .key = "display.backgrounds",
       .toggle = &s_backgrounds, .toggle_default = true },
-    { .kind = ITEM_LIST, .label = "Background mode", .key = "display.shape_mode", .index = &s_shape_mode,
-      .options = k_shape_mode_names, .option_count = COUNT_OF(k_shape_mode_names), .index_default = 1,
-      .help = "Try the other one if the background does not show" },
     { .kind = ITEM_SLIDER, .label = "Letter width", .key = "display.char_width", .value = &s_char_width,
-      .min = 6, .max = 24, .step = 0.5f, .value_default = 11, .format = "%.1f px",
-      .help = "Match the game's font so values line up on the right" },
+      .min = 6, .max = 24, .step = 0.5f, .value_default = 12, .format = "%.1f px",
+      .help = "Size of the menu's letters" },
     { .kind = ITEM_SLIDER, .label = "Row height", .key = "display.row_height", .value = &s_row_height,
       .min = 12, .max = 48, .step = 1, .value_default = 26, .format = "%.0f px" },
     { .kind = ITEM_SLIDER, .label = "Text offset", .key = "display.text_offset", .value = &s_text_offset,
@@ -480,7 +474,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.3.2" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.4" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -505,16 +499,17 @@ Menu *features_root(void)
 
 /* ---- Lifetime ----------------------------------------------------------- */
 
-const char *features_cycle_draw_setup(MenuState *state)
+const char *features_next_layer(MenuState *state, int layers)
 {
-    static char message[96];
-    int setup = (s_text_mode * 3 + s_coords + 1) % DRAW_SETUPS;
-    s_text_mode = setup / 3;
-    s_coords = setup % 3;
+    static char message[64];
+    if (layers < 1)
+        layers = 1;
+    if (layers > HUD_LAYERS)
+        layers = HUD_LAYERS;
+    s_layer = (s_layer + 1) % layers;
     state->revision++;
     state->dirty = true;
-    snprintf(message, sizeof(message), "FC4 Menu draw setup %d/%d\n%s, %s", setup + 1, DRAW_SETUPS,
-             k_text_mode_names[s_text_mode], k_coords_names[s_coords]);
+    snprintf(message, sizeof(message), "FC4 Menu: HUD layer %d of %d", s_layer + 1, layers);
     return message;
 }
 
@@ -603,9 +598,8 @@ void features_theme(MenuTheme *theme)
     theme->scale = s_scale / 100.0f;
 
     theme->renderer = s_renderer;
-    theme->text_mode = s_text_mode;
     theme->coords = s_coords;
-    theme->shape_mode = s_shape_mode;
+    theme->layer = s_layer;
     theme->backgrounds = s_backgrounds;
     theme->char_width = s_char_width;
     theme->row_height = s_row_height;

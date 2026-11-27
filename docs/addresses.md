@@ -105,6 +105,24 @@ what DrawTriangle's bool does. Settings > Display exposes each choice.
 | UI data: create object / set field | `0x68DC00` / `0x68DD60` |
 | UI data: set string / set number / append | `0x68E970` / `0x68E8B0` / `0x68EB90` |
 
+## FireUI HUD renderer (used by the in-game renderer)
+
+Each Flash HUD layer has a renderer object; the menu adds its quads at the end of its frame.
+
+| What | IDA address | Notes |
+|---|---|---|
+| Renderer vtable A | 0x348FFA0 | slot 2 begin display 0x6A4080, slot 3 end display 0x6A4220 (hooked) |
+| Renderer vtable B | 0x348FE70 | slot 2 0x6A4030, slot 3 end display 0x6A4170 (hooked) |
+| Slot 9 | 0x6A4BA0 | `void *lock(self, uint32_t *capacity)`, 20-byte vertices, capacity 132 |
+| Slot 10 | 0x6A4BC0 | `draw(self, vertices, count)`, triangles, per-vertex color (format 4) |
+| Slot 11 | 0x6A3B90 | set fill color from rgba bytes |
+| Slot 12 | 0x6A62B0 | set bitmap fill (+0x120), NULL for solid |
+| Slot 15 | 0x6A3C50 | set color transform `{add[4], mult[4]}` and blend; table 0x2D47A60, pass 1 for normal |
+| Slot 16 | 0x6A62E0 | set texture (+0x128), NULL for solid |
+| self + 0x110 | | CSceneFireUiPrimitives, set only between begin and end display |
+
+Vertex format 4: `float x, y, u, v; uint8_t rgba[4]`.
+
 ## Imports
 
 | What | Address | Notes |

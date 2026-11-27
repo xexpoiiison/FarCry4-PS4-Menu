@@ -47,7 +47,7 @@ Crafting "unlock all" is not included: the retail build ships that function as a
 | Square | Reset the item to its default |
 | Circle | Back; closes the menu at the top level |
 | Triangle | Back to the main menu |
-| Touchpad | Next draw setup (see First run) |
+| Touchpad | Next HUD layer to draw on (see First run) |
 | Options | Close |
 
 The game ignores your buttons while the menu is open. Turn on "Hold player still while open"
@@ -73,17 +73,18 @@ At launch the plugin compares code bytes against 1.08 and refuses to run on any 
 
 ## First run
 
-How the engine wants its screen coordinates can only be confirmed on a console, so there are
-nine draw setups to try.
+The menu is drawn as part of the game's own HUD, which is made of several layers. Which layer
+sits on top, and which screen units it uses, can only be confirmed on a console.
 
-1. Open the menu in a single-player save.
-2. If no panel shows, press the **touchpad** while the menu is open. Each press moves to the next
-   draw setup and shows a short notification such as "draw setup 2/9, Screen, 1280 x 720".
-3. Stop when the panel shows in the right place. The setup saves automatically.
-4. Fine-tune it in **Settings > Display**: Background mode if the dark background is missing,
-   Letter width so values line up on the right, Text offset to centre text in its row.
+1. Load into a single-player save and press **L3 + R3** to open the menu.
+2. If no panel shows, press the **touchpad** while the menu is open. Each press moves the menu to
+   the next HUD layer and shows a notification such as "HUD layer 2 of 5".
+3. If the panel shows but is tiny, huge or off screen, change **Settings > Display > Coordinates**
+   (1920 x 1080, 1280 x 720, 0 to 1, Twips).
+4. Fine-tune it in **Settings > Display**: Letter width, Row height and Text offset.
 
-Report which setup worked, so it can become the default.
+Settings save automatically. Report which layer and coordinates worked, so they become the
+default.
 
 ## Build
 
