@@ -58,6 +58,25 @@ calls anything.
 | Tiling | mode 0 (tiled), so CPU drawing needs a GPU tiling layout |
 | Present | `sceGnmSubmitAndFlipCommandBuffers`, called from `0x1C0ADA0` |
 
+## Engine debug drawing (used by the in-game renderer)
+
+| What | Address | Notes |
+|---|---|---|
+| Debug draw object | global `0x370DDB0` | created at start-up by `0x8308F0` (called from `0x56095C`) |
+| Its vtable | `0x34B44C0` | slot 9 `DrawText`, slot 10 `DrawLine`, slot 11 `DrawTriangle` |
+| DrawText | `0x831000` | `(self, float pos[3], vec4 *color, const char *text, bool)`; bool → entry flags 2, else 1; color is gamma'd with `powf(c, 2.2)`; color must be 16-byte aligned |
+| DrawLine | `0x8311E0` | `(self, float a[3], float b[3], vec4 *color)` |
+| DrawTriangle | `0x831320` | `(self, a[3], b[3], c[3], vec4 *color, bool)`; bool goes to the primitive batch |
+| Frame clear | `0x830700` | `(self)`: clears the three scene objects below; the renderer replaces it |
+| Scene text | pool `0x36F8E30`, handle `self+8` | get `0x1ED2D20`, clear `0x767EB0`, add `0x767CF0` |
+| Scene lines | pool `0x36F8D90`, handle `self+0xC` | get `0x1ED1B20`, clear `0x767C10` |
+| Scene triangles | pool `0x36FA6B0`, handle `self+0x10` | get `0x1ED63B0`, clear `0x76E870` |
+| AddText | `0x767CF0` | `(text, float pos[3], vec4 *color, uint flags, const char *)`; 48-byte entries `{flags, x, y, z, color, len<<32 | offset}`; game HUD callers pass flags `0x103` and z `0.5` |
+| Text renderer | ctor `0x8CF6B0` | `CSceneDebugTextRenderer`: `DebugText` shader, `ViewportSizeLocal` constant, font bank `DebugFontsBank` (`0x8CFAF0`) |
+
+Not yet confirmed on a console: which entry flags mean screen space, the coordinate units, and
+what DrawTriangle's bool does. Settings > Display exposes each choice.
+
 ## HUD text
 
 | What | Notes |

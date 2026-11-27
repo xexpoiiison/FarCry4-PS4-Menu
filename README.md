@@ -2,10 +2,12 @@
 
 A GoldHEN plugin with a single-player menu for Far Cry 4 on a jailbroken PS4, **update 1.08**.
 
-Status: it builds, and the menu logic passes 85 host tests. It has **not been run on a console yet**.
+Status: it builds, and the menu logic and layout pass 137 host tests. It has **not been run on a
+console yet**.
 
-The menu is drawn as a PS4 system notification for now. Drawing it inside the game's own
-Flash UI is the next step; see [docs/game-ui.md](docs/game-ui.md).
+The menu is drawn in-game as a panel, through the game engine's own debug renderer, the same
+way Daybreak draws through BO3's draw commands. PS4 notifications also show it, as a fallback,
+until you confirm the panel shows (see [First run](#first-run)).
 
 ## Menu
 
@@ -18,6 +20,8 @@ World      Game speed 0.10x-3.00x, Time of day (15-minute steps), Freeze time,
 Teleport   Current position, 5 slots (Save / Teleport), Height change -100 to +500 m
 Unlocks    All safe houses, all shop items (hold Cross to confirm)
 Settings   Appearance  accent color (5 presets or custom RGB), opacity, position, scale
+           Display     draw with (game / notifications / both), text mode, coordinates,
+                       panel background, letter width, row height, text offset
            Controls    open combo, hold player still while open, visible rows (5-12)
            Save automatically, Save now, Load, Reset everything (hold to confirm)
 About      Version, game build, session state, button help
@@ -52,18 +56,36 @@ Settings are saved to `/data/GoldHEN/fc4_menu/settings.ini`.
 
 ## Install
 
-1. Download `fc4_menu.prx` from the latest run under the repository's **Actions** tab.
+1. Download `fc4_menu.sprx` from the latest run under the repository's **Actions** tab.
+   (`fc4_menu.prx` is the same file.)
 2. Copy it to `/data/GoldHEN/plugins/` on the console.
 3. Add it to `/data/GoldHEN/plugins.ini` under your game's title ID:
 
 ```ini
 [CUSAxxxxx]
-/data/GoldHEN/plugins/fc4_menu.prx
+/data/GoldHEN/plugins/fc4_menu.sprx
 ```
 
 4. Enable the plugin loader in GoldHEN and start the game.
 
 At launch the plugin compares code bytes against 1.08 and refuses to run on any other build.
+
+## First run
+
+The engine draws with settings that can only be confirmed on a console, so the first run
+starts with both the panel and notifications on.
+
+1. Open the menu in a single-player save. Notifications show it either way.
+2. Go to **Settings > Display**. "In-game drawing" should say **Ready**. If it says Off, the
+   reason is shown and only notifications work.
+3. If no panel shows, change **Text mode** (Screen, Screen (HUD), World) and then
+   **Coordinates** (1920 x 1080, 1280 x 720, 0 to 1) until text shows where it should.
+4. If the text shows but the background does not, try the other **Background mode**.
+5. Use **Letter width** until the values line up on the right, and **Text offset** to centre
+   text in its row.
+6. Set **Draw with** to **Game only**. Settings save automatically.
+
+Report which Text mode, Coordinates and Background mode worked, so they can become the defaults.
 
 ## Build
 
@@ -71,12 +93,13 @@ GitHub Actions builds every push and runs the host tests with gcc and clang unde
 AddressSanitizer and UndefinedBehaviorSanitizer.
 
 - `make test` runs the host tests with any C compiler (`HOST_CC=gcc` or `clang`).
-- `make` builds the plugin on Linux. Set `OO_PS4_TOOLCHAIN` and `GOLDHEN_SDK` first, and build the SDK.
+- `make` builds `bin/fc4_menu.prx` and `bin/fc4_menu.sprx` on Linux. Set `OO_PS4_TOOLCHAIN` and
+  `GOLDHEN_SDK` first, and build the SDK.
 
 | Folder | What it holds |
 |---|---|
 | `src/menu/` | Menu engine (no game code) and the settings file |
-| `src/render/` | Renderers |
+| `src/render/` | Layout (`drawlist.c`), in-game drawing (`render_engine.c`), notifications |
 | `src/game.c` | Calls into the game, each checked against 1.08 code bytes |
 | `src/fc4_features.c` | The menu tree and what each option does |
 | `tests/` | Host tests and a fake game layer |
@@ -84,6 +107,7 @@ AddressSanitizer and UndefinedBehaviorSanitizer.
 ## First-test checklist
 
 - [ ] "FC4 Menu loaded" appears at launch
+- [ ] Settings > Display says Ready, and the panel shows (see First run)
 - [ ] The menu opens in a loaded single-player save, and the game ignores input while it is open
 - [ ] God mode: note what Level 1 and Level 2 each do
 - [ ] Unlimited ammo
