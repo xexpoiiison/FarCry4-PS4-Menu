@@ -13,6 +13,9 @@ void fake_reset(void)
     fake.time_scale = 1.0f;
     fake.hour = 9;
     fake.minute = 30;
+    fake.gravity = -GAME_GRAVITY;
+    fake.player_speed = 1.0f;
+    fake.fall_damage = true;
 }
 
 bool game_init(uint64_t base_address) { (void)base_address; return true; }
@@ -68,3 +71,10 @@ bool game_set_time_of_day(uint32_t hour, uint32_t minute, uint32_t second)
 
 bool game_unlock_all_safe_houses(void) { if (!fake.solo) return false; fake.safe_houses++; return true; }
 bool game_unlock_all_shop_items(void) { if (!fake.solo) return false; fake.shop++; return true; }
+
+bool game_set_gravity(float z) { if (!fake.solo) return false; fake.gravity = z; fake.gravity_writes++; return true; }
+bool game_set_player_speed(float scale) { if (!fake.solo) return false; fake.player_speed = scale; return true; }
+bool game_set_fall_damage(bool enabled) { if (!fake.solo) return false; fake.fall_damage = enabled; return true; }
+bool game_set_collision_immunity(bool enabled) { if (!fake.solo) return false; fake.collision_immune = enabled; return true; }
+bool game_set_ignore_skill_lock(bool enabled) { if (!fake.solo) return false; fake.skill_lock_off = enabled; return true; }
+bool game_set_weapon_slots(uint32_t count) { if (!fake.solo) return false; fake.weapon_slots = count; return true; }

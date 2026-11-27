@@ -7,6 +7,7 @@
 #include "../src/render/font.h"
 #include "../src/render/quads.h"
 #include "../src/render/render_text.h"
+#include "../src/game.h"
 #include "game_fake.h"
 
 #include <stdio.h>
@@ -157,6 +158,7 @@ static void test_slider_and_action(void)
     press(MENU_BTN_CROSS);
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
     press(MENU_BTN_CROSS); /* Rewards, cursor on Money amount */
 
     char value[MENU_TEXT];
@@ -203,7 +205,7 @@ static void test_hold_to_confirm(void)
     CHECK(g_state.stack[1].cursor == 1); /* the warning line is skipped */
 
     press(MENU_BTN_UP);
-    CHECK(g_state.stack[1].cursor == 2); /* wraps past the warning */
+    CHECK(g_state.stack[1].cursor == 4); /* wraps past the warning */
     press(MENU_BTN_DOWN);
     CHECK(g_state.stack[1].cursor == 1);
 
@@ -771,6 +773,62 @@ static void test_exchange(void)
     CHECK(front->count == 119);
 }
 
+static void test_movement(void)
+{
+    start();
+    press(MENU_BTN_CROSS); /* Player */
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
+    CHECK(strcmp(selected()->label, "Movement") == 0);
+    press(MENU_BTN_CROSS);
+
+    press(MENU_BTN_RIGHT); /* Player speed */
+    CHECK(fake.player_speed > 1.09f && fake.player_speed < 1.11f);
+
+    press(MENU_BTN_DOWN); /* Gravity */
+    press(MENU_BTN_RIGHT);
+    CHECK(fake.gravity > -4.91f && fake.gravity < -4.89f);
+
+    press(MENU_BTN_DOWN); /* Fly */
+    press(MENU_BTN_CROSS);
+    frame(0);
+    CHECK(fake.gravity == 0.0f);
+    CHECK(!fake.fall_damage);
+
+    press(OPEN); /* closed: Cross climbs */
+    CHECK(!g_state.open);
+    fake.position[2] = 10.0f;
+    features_input(MENU_BTN_CROSS);
+    hold(MENU_BTN_CROSS, 60);
+    features_input(0);
+    frame(0);
+    CHECK(fake.position[2] > 21.9f && fake.position[2] < 22.1f); /* 12 m/s for one second */
+
+    press(OPEN);
+    press(MENU_BTN_CROSS); /* Fly off */
+    frame(0);
+    CHECK(fake.fall_damage);
+    CHECK(fake.gravity > -4.91f && fake.gravity < -4.89f); /* back to the list's choice */
+
+    press(MENU_BTN_UP);
+    press(MENU_BTN_LEFT); /* Gravity: Normal */
+    CHECK(fake.gravity == -GAME_GRAVITY);
+    press(MENU_BTN_UP);
+    press(MENU_BTN_SQUARE); /* Player speed reset */
+    CHECK(fake.player_speed == 1.0f);
+
+    /* Leaving single-player stops writing. */
+    press(MENU_BTN_RIGHT);
+    fake.solo = false;
+    fake.player_speed = 7.0f;
+    hold(0, 61);
+    CHECK(fake.player_speed == 7.0f);
+    fake.solo = true;
+    hold(0, 61);
+    CHECK(fake.player_speed > 1.09f && fake.player_speed < 1.11f);
+    press(MENU_BTN_SQUARE);
+}
+
 int main(void)
 {
     test_open_and_suppression();
@@ -780,6 +838,7 @@ int main(void)
     test_hold_to_confirm();
     test_time_of_day();
     test_teleport();
+    test_movement();
     test_tree_is_well_formed();
     test_config_round_trip();
     test_text_output();

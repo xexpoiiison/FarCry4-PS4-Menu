@@ -11,6 +11,7 @@
 #define AUTOSAVE_DELAY_TICKS 120
 #define FREEZE_INTERVAL_TICKS 60
 #define TELEPORT_SLOTS 5
+#define REAPPLY_TICKS 60
 
 static MenuState *s_state;
 static char s_config_path[256];
@@ -25,6 +26,15 @@ static float s_xp = 1000.0f;
 static float s_skill_points = 5.0f;
 static float s_medkits = 3.0f;
 static float s_armor = 3.0f;
+
+static float s_player_speed = 1.0f;
+static int   s_gravity;
+static bool  s_fly;
+static float s_fly_speed = 12.0f;
+static bool  s_no_fall_damage;
+static bool  s_collision_immune;
+static bool  s_skill_lock_off;
+static uint32_t s_pad;
 
 static float s_speed = 1.0f;
 static float s_time = 12.0f;
@@ -57,6 +67,9 @@ static char  s_draw_status[MENU_TEXT] = "Starting";
 
 /* What has been written to the game, so it can be undone once. */
 static bool s_god_applied, s_ammo_applied, s_speed_applied;
+static bool s_player_speed_applied, s_fall_applied, s_collision_applied;
+static int  s_gravity_applied; /* index into k_gravity_values last written */
+static int  s_reapply_ticks;
 static int  s_autosave_ticks;
 static int  s_freeze_ticks;
 static bool s_was_open;
@@ -64,6 +77,8 @@ static bool s_was_open;
 /* ---- Option lists ------------------------------------------------------- */
 
 static const char *const k_god_options[] = { "Off", "Level 1", "Level 2" };
+static const char *const k_gravity_options[] = { "Normal", "Low", "Moon", "Zero" };
+static const float k_gravity_values[] = { GAME_GRAVITY, 4.9f, 1.62f, 0.0f };
 static const char *const k_slots[TELEPORT_SLOTS] = { "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Slot 5" };
 
 static const char *const k_combo_names[] = { "L3 + R3", "L1 + R3", "R3 + Square", "L1 + Square" };
@@ -174,12 +189,37 @@ static MenuItem k_supplies_items[] = {
 };
 static Menu k_supplies = { "Supplies", k_supplies_items, COUNT_OF(k_supplies_items) };
 
+static const char *max_weapon_slots(const MenuItem *item)
+{
+    (void)item;
+    return result(game_set_weapon_slots(4), "Four weapon slots");
+}
+
+static MenuItem k_movement_items[] = {
+    { .kind = ITEM_SLIDER, .label = "Player speed", .key = "movement.speed", .value = &s_player_speed,
+      .min = 0.5f, .max = 3.0f, .step = 0.1f, .value_default = 1.0f, .format = "%.1fx",
+      .help = "Speeds up your animations: running, climbing, reloading. Square resets." },
+    { .kind = ITEM_LIST, .label = "Gravity", .key = "movement.gravity", .index = &s_gravity,
+      .options = k_gravity_options, .option_count = COUNT_OF(k_gravity_options),
+      .help = "Jump higher and fall slower. Only affects you." },
+    { .kind = ITEM_TOGGLE, .label = "Fly", .key = "movement.fly", .toggle = &s_fly,
+      .help = "Menu closed: hold Cross to rise, Circle to sink. No gravity, no fall damage." },
+    { .kind = ITEM_SLIDER, .label = "Fly speed", .key = "movement.fly_speed", .value = &s_fly_speed,
+      .min = 2.0f, .max = 60.0f, .step = 1.0f, .value_default = 12.0f, .format = "%.0f m/s" },
+    { .kind = ITEM_TOGGLE, .label = "No fall damage", .key = "movement.no_fall", .toggle = &s_no_fall_damage },
+    { .kind = ITEM_TOGGLE, .label = "Immune to collisions", .key = "movement.collisions",
+      .toggle = &s_collision_immune, .help = "The game's own collision immunity flag" },
+};
+static Menu k_movement = { "Movement", k_movement_items, COUNT_OF(k_movement_items) };
+
 static MenuItem k_player_items[] = {
     { .kind = ITEM_LIST, .label = "God mode", .key = "player.god_mode", .index = &s_god_mode,
       .options = k_god_options, .option_count = COUNT_OF(k_god_options),
       .help = "Uses the game's own cheat levels. Off in co-op." },
     { .kind = ITEM_TOGGLE, .label = "Unlimited ammo", .key = "player.unlimited_ammo",
       .toggle = &s_unlimited_ammo },
+    { .kind = ITEM_SUBMENU, .label = "Movement", .submenu = &k_movement,
+      .help = "Speed, gravity and flying" },
     { .kind = ITEM_SUBMENU, .label = "Rewards", .submenu = &k_rewards,
       .help = "Money, XP and skill points. These are saved with your game." },
     { .kind = ITEM_SUBMENU, .label = "Supplies", .submenu = &k_supplies },
@@ -328,12 +368,24 @@ static const char *unlock_shop(const MenuItem *item)
     return result(game_unlock_all_shop_items(), "Shop items unlocked");
 }
 
+static void apply_skill_lock(const MenuItem *item)
+{
+    (void)item;
+    game_set_ignore_skill_lock(s_skill_lock_off);
+}
+
 static MenuItem k_unlocks_items[] = {
     { .kind = ITEM_INFO, .label = "These change your save. Back it up first." },
     { .kind = ITEM_ACTION, .label = "Unlock all safe houses", .hold_to_confirm = true,
       .on_activate = unlock_safe_houses, .available = solo },
     { .kind = ITEM_ACTION, .label = "Unlock all shop items", .hold_to_confirm = true,
       .on_activate = unlock_shop, .available = solo },
+    { .kind = ITEM_ACTION, .label = "Four weapon slots", .hold_to_confirm = true,
+      .on_activate = max_weapon_slots, .available = solo,
+      .help = "Opens every weapon holster without crafting it" },
+    { .kind = ITEM_TOGGLE, .label = "Skills without prerequisites", .toggle = &s_skill_lock_off,
+      .on_change = apply_skill_lock, .available = solo,
+      .help = "Buy any skill even if the one before it is locked" },
 };
 static Menu k_unlocks = { "Unlocks", k_unlocks_items, COUNT_OF(k_unlocks_items) };
 
@@ -478,7 +530,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.8.1" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.0" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -555,6 +607,49 @@ static void apply_persistent(void)
             s_speed_applied = !normal;
     }
 
+    /* The game resets these on deaths, cutscenes and loads, so they are written again
+     * every second while they are on. */
+    bool reapply = ++s_reapply_ticks >= REAPPLY_TICKS;
+    if (reapply)
+        s_reapply_ticks = 0;
+
+    float player_speed = in_solo ? s_player_speed : 1.0f;
+    float speed_off = player_speed - 1.0f;
+    bool speed_normal = speed_off < 0.001f && speed_off > -0.001f;
+    if ((!speed_normal && (reapply || !s_player_speed_applied)) || (speed_normal && s_player_speed_applied)) {
+        if (game_set_player_speed(player_speed) || !in_solo)
+            s_player_speed_applied = !speed_normal;
+    }
+
+    int gravity = in_solo ? (s_fly ? COUNT_OF(k_gravity_values) - 1 : s_gravity) : 0;
+    if (gravity < 0 || gravity >= COUNT_OF(k_gravity_values))
+        gravity = 0;
+    if (gravity != s_gravity_applied || (gravity && reapply)) {
+        if (game_set_gravity(-k_gravity_values[gravity]) || !in_solo)
+            s_gravity_applied = gravity;
+    }
+
+    bool no_fall = in_solo && (s_no_fall_damage || s_fly);
+    if ((no_fall && (reapply || !s_fall_applied)) || (!no_fall && s_fall_applied)) {
+        if (game_set_fall_damage(!no_fall) || !in_solo)
+            s_fall_applied = no_fall;
+    }
+
+    bool immune = in_solo && s_collision_immune;
+    if ((immune && (reapply || !s_collision_applied)) || (!immune && s_collision_applied)) {
+        if (game_set_collision_immunity(immune) || !in_solo)
+            s_collision_applied = immune;
+    }
+
+    if (in_solo && s_fly && s_state && !s_state->open) {
+        int climb = ((s_pad & MENU_BTN_CROSS) ? 1 : 0) - ((s_pad & MENU_BTN_CIRCLE) ? 1 : 0);
+        float p[3];
+        if (climb && game_get_position(p)) {
+            p[2] += (float)climb * s_fly_speed / 60.0f;
+            game_set_position(p);
+        }
+    }
+
     if (in_solo && s_freeze_time) {
         if (++s_freeze_ticks >= FREEZE_INTERVAL_TICKS) {
             s_freeze_ticks = 0;
@@ -563,6 +658,11 @@ static void apply_persistent(void)
     } else {
         s_freeze_ticks = 0;
     }
+}
+
+void features_input(uint32_t buttons)
+{
+    s_pad = buttons;
 }
 
 void features_tick(MenuState *state)

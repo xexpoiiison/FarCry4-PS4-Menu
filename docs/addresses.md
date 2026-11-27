@@ -26,6 +26,20 @@ The names come from the game's Lua script bindings: each handler is registered w
 | SetTimeOfDay (online) | | `0xB31520` | `(h, m, s)` |
 | UnlockAllSafeHouses | | `0x18F8570` | `()` |
 | UnlockAllShopItems | | `0x18F8BD0` | `(bool)` |
+| SetGravity | `0x2597D20` | `0x18F1420` | `(uint64 *id, const float vec[4])`, physics component vtable +720 |
+| SetAnimSpeedScale | `0x2596570` | `0x18F33D0` | `(uint64 *id, float scale)` |
+| SetLandingDamageEnabled | `0x257A780` | `0x1910830` | `(uint64 *id, bool)` |
+| SetImmuneToCollisions | `0x2597820` | `0x18F0840` | `(uint64 *id, bool)`, byte +443 of a component |
+| SetIgnoreSkillLock | `0x258F800` | `0x18F8EE0` | `(bool)`, byte +592 of the skill manager |
+| SetNumberOfWeaponSlots | `0x2580060` | `0x1907E40` | `(uint64 *id, uint count)` |
+
+Leads, not in the menu yet:
+
+| Script name | Lua handler | Native | Notes |
+|---|---|---|---|
+| AddLootItem | `0x25898F0` | `0x1901890` | `(uint64 *id, uint item, int count)`; item ids come from the game data, not the eboot |
+| AddRecipeQuantity | `0x2580430` | `0x1908490` | `bool (uint64 *id, uint64 recipe, int count)` |
+| SetRecipeUnlocked | `0x2580230` | `0x19087D0` | `(uint64 *id, bool, uint64 recipe)` |
 
 `src/game.c` checks the first 32 bytes of each of these against the 1.08 eboot before it
 calls anything.
@@ -45,7 +59,7 @@ calls anything.
 
 | Script name | Why it is not in the menu |
 |---|---|
-| SetCraftingUnlockAll | the native is an empty function |
+| SetCraftingUnlockAll, SetCraftingFulfill | both call the empty `0x18DD1F0` |
 | Debug draw functions | empty functions |
 | DrawTextToScreen (`0x259CC90`), DrawFixedTextToScreen (`0x259C530`) | both call the empty `0x18DD1F0` |
 

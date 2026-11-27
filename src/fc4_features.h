@@ -41,6 +41,9 @@ const char *features_next_layer(MenuState *state, int layers);
 /* Builds the tree, loads saved settings from config_path (if any) and initialises state. */
 void features_init(MenuState *state, const char *config_path);
 
+/* The buttons held this sample (MENU_BTN_*), before the menu takes them. */
+void features_input(uint32_t buttons);
+
 /* Call once per controller sample, after menu_update(). */
 void features_tick(MenuState *state);
 

@@ -23,6 +23,12 @@
 #define FN_SET_TIME_OF_DAY_LOCAL 0x14AD880ULL
 #define FN_SET_TIME_OF_DAY_NET   0x0B31520ULL
 #define FN_GET_TIME_OF_DAY       0x18EB000ULL
+#define FN_SET_GRAVITY           0x18F1420ULL
+#define FN_SET_ANIM_SPEED        0x18F33D0ULL
+#define FN_SET_LANDING_DAMAGE    0x1910830ULL
+#define FN_SET_IGNORE_SKILL_LOCK 0x18F8EE0ULL
+#define FN_SET_WEAPON_SLOTS      0x1907E40ULL
+#define FN_SET_IMMUNE_COLLISIONS 0x18F0840ULL
 
 #define PTR_PLAYER_LIST          0x36F7550ULL
 #define PTR_GAME_ROOT            0x3753C80ULL
@@ -42,6 +48,11 @@ typedef void (*UnlockShop_t)(uint8_t enabled);
 typedef void (*SetTimeOfDayLocal_t)(void *clock, uint32_t hour, uint32_t minute, uint32_t second);
 typedef void (*SetTimeOfDayNet_t)(uint32_t hour, uint32_t minute, uint32_t second);
 typedef void (*GetTimeOfDay_t)(float out[4]);
+typedef void (*SetGravity_t)(uint64_t *entity_id, const float gravity[4]);
+typedef void (*SetAnimSpeed_t)(uint64_t *entity_id, float scale);
+typedef void (*SetEntityFlag_t)(uint64_t *entity_id, uint8_t enabled);
+typedef void (*SetIgnoreSkillLock_t)(uint8_t enabled);
+typedef void (*SetWeaponSlots_t)(uint64_t *entity_id, uint32_t count);
 
 typedef struct {
     uint64_t address;
@@ -65,6 +76,12 @@ static const Signature k_signatures[] = {
     { FN_SET_TIME_OF_DAY_LOCAL, "554889e54157415641554154534883ec184189ce4189d74189f44889fb488b05" },
     { FN_SET_TIME_OF_DAY_NET,   "554889e5415741564155415453504189d64189f74189fc4c8d2d12cec102498b" },
     { FN_GET_TIME_OF_DAY,       "554889e5415741564154534883ec204989ff4c8b257753d801498b0424488945" },
+    { FN_SET_GRAVITY,           "554889e54157415641554154534883ec184989f74c8b2555efd701498b042448" },
+    { FN_SET_ANIM_SPEED,        "554889e541574156534883ec18c5fa1145d4488b05a7cfd701488b00488945e0" },
+    { FN_SET_LANDING_DAMAGE,    "554889e5415741564154534883ec104189f64c8b2547fbd501498b0424488945" },
+    { FN_SET_IGNORE_SKILL_LOCK, "488d05499ddc01488b0831c080796000740a488d05e7c8e101488b004885c074" },
+    { FN_SET_WEAPON_SLOTS,      "554889e5415741564154534883ec104189f64c8b253785d601498b0424488945" },
+    { FN_SET_IMMUNE_COLLISIONS, "554889e5415741564154534883ec104189f64c8b2537fbd701498b0424488945" },
 };
 
 static uint64_t g_base;
@@ -318,5 +335,67 @@ bool game_unlock_all_shop_items(void)
         return false;
 
     ((UnlockShop_t)game_address(FN_UNLOCK_SHOP))(1);
+    return true;
+}
+
+/* ---- Movement and abilities (script functions SetGravity, SetAnimSpeedScale, ...) ---- */
+
+bool game_set_gravity(float z)
+{
+    uint64_t id;
+    if (!local_player(&id))
+        return false;
+
+    const float gravity[4] = { 0.0f, 0.0f, z, 0.0f };
+    ((SetGravity_t)game_address(FN_SET_GRAVITY))(&id, gravity);
+    return true;
+}
+
+bool game_set_player_speed(float scale)
+{
+    uint64_t id;
+    if (!local_player(&id) || !(scale > 0.0f))
+        return false;
+
+    ((SetAnimSpeed_t)game_address(FN_SET_ANIM_SPEED))(&id, scale);
+    return true;
+}
+
+bool game_set_fall_damage(bool enabled)
+{
+    uint64_t id;
+    if (!local_player(&id))
+        return false;
+
+    ((SetEntityFlag_t)game_address(FN_SET_LANDING_DAMAGE))(&id, enabled ? 1 : 0);
+    return true;
+}
+
+bool game_set_collision_immunity(bool enabled)
+{
+    uint64_t id;
+    if (!local_player(&id))
+        return false;
+
+    ((SetEntityFlag_t)game_address(FN_SET_IMMUNE_COLLISIONS))(&id, enabled ? 1 : 0);
+    return true;
+}
+
+bool game_set_ignore_skill_lock(bool enabled)
+{
+    if (!game_is_solo_ready())
+        return false;
+
+    ((SetIgnoreSkillLock_t)game_address(FN_SET_IGNORE_SKILL_LOCK))(enabled ? 1 : 0);
+    return true;
+}
+
+bool game_set_weapon_slots(uint32_t count)
+{
+    uint64_t id;
+    if (!local_player(&id) || count < 1 || count > 4)
+        return false;
+
+    ((SetWeaponSlots_t)game_address(FN_SET_WEAPON_SLOTS))(&id, count);
     return true;
 }

@@ -33,3 +33,12 @@ bool game_set_time_of_day(uint32_t hour, uint32_t minute, uint32_t second);
 /* Unlocks through the game's own script functions. These change the save. */
 bool game_unlock_all_safe_houses(void);
 bool game_unlock_all_shop_items(void);
+
+/* Local player movement and abilities, through the game's script functions. */
+#define GAME_GRAVITY 9.81f
+bool game_set_gravity(float z);               /* -GAME_GRAVITY is normal */
+bool game_set_player_speed(float scale);      /* animation speed, 1 is normal */
+bool game_set_fall_damage(bool enabled);
+bool game_set_collision_immunity(bool enabled);
+bool game_set_ignore_skill_lock(bool enabled);/* skills without their prerequisites */
+bool game_set_weapon_slots(uint32_t count);   /* 1..4, changes the save */

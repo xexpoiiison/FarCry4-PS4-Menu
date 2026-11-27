@@ -19,12 +19,16 @@ layout and quads on a PC (MSVC).
 
 ```
 Player     God mode (Off / Level 1 / Level 2), Unlimited ammo
+           Movement  player speed 0.5x-3x, gravity (Normal / Low / Moon / Zero), Fly
+                     (hold Cross to rise, Circle to sink), fly speed, no fall damage,
+                     immune to collisions
            Rewards   money, XP and skill points: pick an amount, then Give
            Supplies  medkits and armor: pick an amount, then Give
 World      Game speed 0.10x-3.00x, Time of day (15-minute steps), Freeze time,
            Use current game time, Dawn / Noon / Dusk / Midnight
 Teleport   Current position, 5 slots (Save / Teleport), Height change -100 to +500 m
-Unlocks    All safe houses, all shop items (hold Cross to confirm)
+Unlocks    All safe houses, all shop items, four weapon slots (hold Cross to confirm),
+           skills without prerequisites
 Settings   Appearance  accent color (8 presets, Rainbow or custom RGB), opacity, position, scale
            Display     draw with (game / notifications / both), text mode, coordinates,
                        panel background, letter width, row height, text offset
@@ -121,6 +125,12 @@ AddressSanitizer and UndefinedBehaviorSanitizer.
 - [ ] Money, XP and skill points (these call game functions from the controller thread, so watch for crashes)
 - [ ] Medkits and armor
 - [ ] Save a slot, walk away, Teleport back
+- [ ] Player speed 2x: does running get faster, or only the animations?
+- [ ] Gravity Low and Moon: jump; then Normal and check jumps are normal again
+- [ ] Fly: hold Cross and Circle with the menu closed; turn it off in the air and land
+- [ ] No fall damage: jump from a cliff
+- [ ] Four weapon slots, on a backed-up save
+- [ ] Skills without prerequisites: open the skills page
 - [ ] Move up or down: check that up is really up
 - [ ] Unlock safe houses and shop items, on a backed-up save
 - [ ] Change a setting, restart the game, and check that it stayed

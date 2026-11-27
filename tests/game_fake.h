@@ -16,6 +16,10 @@ typedef struct {
     uint32_t hour, minute;
     int time_sets;
     int safe_houses, shop;
+    float gravity, player_speed;
+    bool fall_damage, collision_immune, skill_lock_off;
+    uint32_t weapon_slots;
+    int gravity_writes;
 } FakeGame;
 
 extern FakeGame fake;
