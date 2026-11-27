@@ -67,11 +67,11 @@ static bool s_was_open;
 static const char *const k_god_options[] = { "Off", "Level 1", "Level 2" };
 static const char *const k_slots[TELEPORT_SLOTS] = { "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Slot 5" };
 
-static const char *const k_combo_names[] = { "L1 + R1 + Up", "L3 + R3", "Touchpad + Up", "L1 + Square" };
+static const char *const k_combo_names[] = { "L3 + R3", "L1 + R3", "R3 + Square", "L1 + Square" };
 static const uint32_t k_combo_masks[] = {
-    MENU_BTN_L1 | MENU_BTN_R1 | MENU_BTN_UP,
     MENU_BTN_L3 | MENU_BTN_R3,
-    MENU_BTN_TOUCHPAD | MENU_BTN_UP,
+    MENU_BTN_L1 | MENU_BTN_R3,
+    MENU_BTN_R3 | MENU_BTN_SQUARE,
     MENU_BTN_L1 | MENU_BTN_SQUARE,
 };
 
@@ -402,7 +402,7 @@ static MenuItem k_theme_items[] = {
 static Menu k_theme = { "Appearance", k_theme_items, COUNT_OF(k_theme_items) };
 
 static MenuItem k_controls_items[] = {
-    { .kind = ITEM_LIST, .label = "Open with", .key = "controls.open", .index = &s_combo,
+    { .kind = ITEM_LIST, .label = "Open with", .key = "controls.open_with", .index = &s_combo,
       .options = k_combo_names, .option_count = COUNT_OF(k_combo_names), .on_change = apply_combo },
     { .kind = ITEM_TOGGLE, .label = "Hold player still while open", .key = "controls.block_sticks",
       .toggle = &s_block_sticks, .help = "Stops the sticks reaching the game while the menu is open" },
@@ -480,7 +480,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.3.1" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.3.2" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },

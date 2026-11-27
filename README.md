@@ -39,7 +39,7 @@ Crafting "unlock all" is not included: the retail build ships that function as a
 
 | Button | Action |
 |---|---|
-| L1 + R1 + D-pad Up | Open or close (you can change this in Settings > Controls) |
+| L3 + R3 (click both sticks) | Open or close (you can change this in Settings > Controls) |
 | D-pad Up / Down | Move; hold to scroll faster |
 | L2 / R2 | Page up / down |
 | D-pad Left / Right | Change a value; Right also opens a submenu |

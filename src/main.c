@@ -10,6 +10,7 @@
 #include <Common.h>
 #include <orbis/_types/pad.h>
 #include <orbis/libkernel.h>
+#include <orbis/_types/pthread.h>
 
 #define attr_public __attribute__((visibility("default")))
 #define attr_module_hidden __attribute__((weak)) __attribute__((visibility("hidden")))
@@ -29,17 +30,22 @@
 #define EBOOT_CODE_SIZE    0x304D198ULL
 #define PAGE_MASK          0x3FFFULL
 #define PROT_RW            (0x1 | 0x2)
+#define START_ATTEMPTS     240     /* two minutes */
+#define START_WAIT_US      500000
 
 attr_public const char *g_pluginName = "fc4_menu";
 attr_public const char *g_pluginDesc = "Far Cry 4 1.08 single-player menu";
 attr_public const char *g_pluginAuth = "XeX Poiiison";
-attr_public uint32_t g_pluginVersion = 0x00000031; /* 0.31 */
+attr_public uint32_t g_pluginVersion = 0x00000032; /* 0.32 */
 
 typedef int32_t (*PadReadState_t)(int32_t handle, OrbisPadData *data);
 
 static PadReadState_t g_pad_original;
 static volatile uint64_t *g_pad_slot;
 static int g_hooked;
+static uint64_t g_base;
+static OrbisPthread g_start_thread;
+static volatile int g_stop_start;
 static uint32_t g_last_buttons;
 static MenuState g_menu;
 
@@ -123,23 +129,15 @@ static bool write_slot(volatile uint64_t *slot, uint64_t value)
 
 static bool hook_pad(uint64_t base)
 {
-    int module = 0;
-    void *real = NULL;
-    sys_dynlib_load_prx("libScePad.sprx", &module);
-    sys_dynlib_dlsym(module, "scePadReadState", &real);
-
     volatile uint64_t *slot = (volatile uint64_t *)(base + (GOT_PAD_READ_STATE - IDA_BASE));
     uint64_t current = *slot;
 
-    /* Chain to whatever the slot already points at (the real function or another
-     * plugin's hook), unless it is still the eboot's own lazy-binding stub. */
+    /* GoldHEN starts plugins before the game is linked. Until the loader has
+     * filled this slot, anything written here would be overwritten, so wait. */
     bool in_eboot = current >= base && current < base + EBOOT_CODE_SIZE;
-    if (current && !in_eboot)
-        g_pad_original = (PadReadState_t)(uintptr_t)current;
-    else if (real)
-        g_pad_original = (PadReadState_t)real;
-    else
+    if (!current || in_eboot)
         return false;
+    g_pad_original = (PadReadState_t)(uintptr_t)current;
 
     g_pad_slot = slot;
     if (!write_slot(slot, (uint64_t)(uintptr_t)&pad_read_state_hook)) {
@@ -147,6 +145,30 @@ static bool hook_pad(uint64_t base)
         return false;
     }
     return true;
+}
+
+/*
+ * GoldHEN starts plugins before the game is linked, so the hooks go in from a
+ * thread once the loader has filled the import slot and the vtables. Daybreak
+ * waits the same way.
+ */
+static void *start_thread(void *unused)
+{
+    (void)unused;
+    for (int attempt = 0; attempt < START_ATTEMPTS && !g_stop_start; attempt++) {
+        if (hook_pad(g_base)) {
+            g_hooked = 1;
+            if (!render_init(g_base))
+                klog("[fc4_menu] in-game drawing off: %s\n", render_status());
+            features_set_draw_status(render_status());
+            render_message("FC4 Menu loaded\nPress L3 + R3 to open");
+            return NULL;
+        }
+        sceKernelUsleep(START_WAIT_US);
+    }
+    if (!g_stop_start)
+        render_message("FC4 Menu: could not hook the controller");
+    return NULL;
 }
 
 int32_t attr_public plugin_load(int32_t argc, const char *argv[])
@@ -166,21 +188,18 @@ int32_t attr_public plugin_load(int32_t argc, const char *argv[])
     sceKernelMkdir(CONFIG_DIR, 0777);
     features_init(&g_menu, CONFIG_PATH);
 
-    if (!render_init(info.base_address))
-        klog("[fc4_menu] in-game drawing off: %s\n", render_status());
-    features_set_draw_status(render_status());
-
-    if (!hook_pad(info.base_address)) {
-        render_message("FC4 Menu: could not hook the controller");
-        return 0;
-    }
-    g_hooked = 1;
-    render_message("FC4 Menu loaded\nOpen it from a single-player game");
+    g_base = info.base_address;
+    g_stop_start = 0;
+    if (scePthreadCreate(&g_start_thread, NULL, start_thread, NULL, "fc4_menu_start") != 0)
+        render_message("FC4 Menu: could not start");
     return 0;
 }
 
 int32_t attr_public plugin_unload(int32_t argc, const char *argv[])
 {
+    g_stop_start = 1;
+    if (g_start_thread)
+        scePthreadJoin(g_start_thread, NULL);
     if (g_hooked) {
         write_slot(g_pad_slot, (uint64_t)(uintptr_t)g_pad_original);
         g_hooked = 0;

@@ -21,7 +21,7 @@ static int g_checks;
     } \
 } while (0)
 
-#define OPEN (MENU_BTN_L1 | MENU_BTN_R1 | MENU_BTN_UP)
+#define OPEN (MENU_BTN_L3 | MENU_BTN_R3)
 
 static MenuState g_state;
 
@@ -69,9 +69,9 @@ static void test_open_and_suppression(void)
     menu_reset_defaults(features_root());
     features_init(&g_state, NULL);
 
-    frame(MENU_BTN_L1 | MENU_BTN_R1);
+    frame(MENU_BTN_L3);
     CHECK(!g_state.open);
-    hold(OPEN, 40); /* opens, then the held Up must not scroll */
+    hold(OPEN, 40); /* opens, and holding the combo must not toggle it again */
     CHECK(g_state.open);
     CHECK(g_state.stack[0].cursor == 0);
     frame(0);
