@@ -104,3 +104,9 @@ what DrawTriangle's bool does. Settings > Display exposes each choice.
 | Debug menu item fill | `0xEBE100` |
 | UI data: create object / set field | `0x68DC00` / `0x68DD60` |
 | UI data: set string / set number / append | `0x68E970` / `0x68E8B0` / `0x68EB90` |
+
+## Imports
+
+| What | Address | Notes |
+|---|---|---|
+| scePadReadState import slot | `0x3671AF0` | in the writable data segment; the menu hooks the controller by swapping this pointer (PLT stub `0x2D426F0`) |

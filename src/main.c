@@ -9,6 +9,7 @@
 
 #include <Common.h>
 #include <orbis/_types/pad.h>
+#include <orbis/libkernel.h>
 
 #define attr_public __attribute__((visibility("default")))
 #define attr_module_hidden __attribute__((weak)) __attribute__((visibility("hidden")))
@@ -17,15 +18,27 @@
 #define CONFIG_PATH CONFIG_DIR "/settings.ini"
 #define STICK_CENTER 0x80
 
+/*
+ * The eboot's import slot for scePadReadState (IDA address, image base 0x400000).
+ * It sits in the game's writable data segment, so the controller is hooked by
+ * swapping this one pointer, the way Daybreak does it, instead of patching
+ * libScePad's code.
+ */
+#define IDA_BASE           0x400000ULL
+#define GOT_PAD_READ_STATE 0x3671AF0ULL
+#define EBOOT_CODE_SIZE    0x304D198ULL
+#define PAGE_MASK          0x3FFFULL
+#define PROT_RW            (0x1 | 0x2)
+
 attr_public const char *g_pluginName = "fc4_menu";
 attr_public const char *g_pluginDesc = "Far Cry 4 1.08 single-player menu";
 attr_public const char *g_pluginAuth = "XeX Poiiison";
-attr_public uint32_t g_pluginVersion = 0x00000030; /* 0.30 */
+attr_public uint32_t g_pluginVersion = 0x00000031; /* 0.31 */
 
-int32_t (*scePadReadState)(int32_t handle, OrbisPadData *data);
+typedef int32_t (*PadReadState_t)(int32_t handle, OrbisPadData *data);
 
-HOOK_INIT(scePadReadState);
-
+static PadReadState_t g_pad_original;
+static volatile uint64_t *g_pad_slot;
 static int g_hooked;
 static MenuState g_menu;
 
@@ -61,11 +74,9 @@ static uint32_t to_menu_buttons(uint32_t pad)
     return buttons;
 }
 
-int32_t scePadReadState_hook(int32_t handle, OrbisPadData *data)
+static int32_t pad_read_state_hook(int32_t handle, OrbisPadData *data)
 {
-    int32_t result = HOOK_CONTINUE(scePadReadState,
-                                   int32_t (*)(int32_t, OrbisPadData *),
-                                   handle, data);
+    int32_t result = g_pad_original(handle, data);
     if (result != 0 || !data)
         return result;
 
@@ -89,6 +100,43 @@ int32_t scePadReadState_hook(int32_t handle, OrbisPadData *data)
     return result;
 }
 
+static bool write_slot(volatile uint64_t *slot, uint64_t value)
+{
+    void *page = (void *)((uintptr_t)slot & ~(uintptr_t)PAGE_MASK);
+    if (sceKernelMprotect(page, PAGE_MASK + 1, PROT_RW) != 0)
+        return false;
+    *slot = value;
+    return *slot == value;
+}
+
+static bool hook_pad(uint64_t base)
+{
+    int module = 0;
+    void *real = NULL;
+    sys_dynlib_load_prx("libScePad.sprx", &module);
+    sys_dynlib_dlsym(module, "scePadReadState", &real);
+
+    volatile uint64_t *slot = (volatile uint64_t *)(base + (GOT_PAD_READ_STATE - IDA_BASE));
+    uint64_t current = *slot;
+
+    /* Chain to whatever the slot already points at (the real function or another
+     * plugin's hook), unless it is still the eboot's own lazy-binding stub. */
+    bool in_eboot = current >= base && current < base + EBOOT_CODE_SIZE;
+    if (current && !in_eboot)
+        g_pad_original = (PadReadState_t)(uintptr_t)current;
+    else if (real)
+        g_pad_original = (PadReadState_t)real;
+    else
+        return false;
+
+    g_pad_slot = slot;
+    if (!write_slot(slot, (uint64_t)(uintptr_t)&pad_read_state_hook)) {
+        g_pad_slot = NULL;
+        return false;
+    }
+    return true;
+}
+
 int32_t attr_public plugin_load(int32_t argc, const char *argv[])
 {
     struct proc_info info;
@@ -110,15 +158,10 @@ int32_t attr_public plugin_load(int32_t argc, const char *argv[])
         klog("[fc4_menu] in-game drawing off: %s\n", render_status());
     features_set_draw_status(render_status());
 
-    int module = 0;
-    sys_dynlib_load_prx("libScePad.sprx", &module);
-    sys_dynlib_dlsym(module, "scePadReadState", &scePadReadState);
-    if (!scePadReadState) {
+    if (!hook_pad(info.base_address)) {
         render_message("FC4 Menu: could not hook the controller");
         return 0;
     }
-
-    HOOK32(scePadReadState);
     g_hooked = 1;
     render_message("FC4 Menu loaded\nOpen it from a single-player game");
     return 0;
@@ -127,7 +170,7 @@ int32_t attr_public plugin_load(int32_t argc, const char *argv[])
 int32_t attr_public plugin_unload(int32_t argc, const char *argv[])
 {
     if (g_hooked) {
-        UNHOOK(scePadReadState);
+        write_slot(g_pad_slot, (uint64_t)(uintptr_t)g_pad_original);
         g_hooked = 0;
     }
     render_shutdown();
