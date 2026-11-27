@@ -99,6 +99,13 @@ static int32_t pad_read_state_hook(int32_t handle, OrbisPadData *data)
         render_counters(&frames, &drawn);
         render_message("%s\nframe hook %u, drawn %u", setup, (unsigned)frames, (unsigned)drawn);
     }
+    if (g_menu.open != was_open) {
+        /* Says the combo worked even when the panel is not drawing yet. */
+        uint32_t frames, drawn;
+        render_counters(&frames, &drawn);
+        render_message("FC4 Menu %s\n%s, frame hook %u", g_menu.open ? "opened" : "closed",
+                       render_status(), (unsigned)frames);
+    }
     features_tick(&g_menu);
 
     MenuTheme theme;
