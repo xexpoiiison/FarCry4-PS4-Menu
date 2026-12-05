@@ -35,7 +35,7 @@
 attr_public const char *g_pluginName = "fc4_menu";
 attr_public const char *g_pluginDesc = "Far Cry 4 1.08 single-player menu";
 attr_public const char *g_pluginAuth = "XeX Poiiison";
-attr_public uint32_t g_pluginVersion = 0x00000101; /* 1.0.1 */
+attr_public uint32_t g_pluginVersion = 0x00000102; /* 1.0.2 */
 
 typedef int32_t (*PadReadState_t)(int32_t handle, OrbisPadData *data);
 
@@ -97,14 +97,6 @@ static int32_t pad_read_state_hook(int32_t handle, OrbisPadData *data)
         const char *layer = features_next_layer(&g_menu, render_layer_count());
         render_counters(&frames, &drawn);
         render_message("%s\nframe hook %u, drawn %u", layer, (unsigned)frames, (unsigned)drawn);
-    }
-    if (g_menu.open != was_open) {
-        /* Says the combo worked even when the panel is not drawing yet. */
-        uint32_t frames, drawn;
-        render_counters(&frames, &drawn);
-        render_message("FC4 Menu %s\n%s, HUD layers %d, frame hook %u",
-                       g_menu.open ? "opened" : "closed", render_status(), render_layer_count(),
-                       (unsigned)frames);
     }
     features_input(buttons, ((float)data->leftStick.x - STICK_CENTER) / 127.0f,
                    ((float)data->leftStick.y - STICK_CENTER) / 127.0f);

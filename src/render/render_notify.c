@@ -49,8 +49,6 @@ void render_message(const char *format, ...)
 void notify_frame(const MenuState *state, bool enabled)
 {
     if (!enabled || !state->open) {
-        if (g_was_open && enabled)
-            notify_send("FC4 Menu closed");
         g_was_open = false;
         g_drawn_revision = UINT32_MAX;
         g_seen_revision = UINT32_MAX;

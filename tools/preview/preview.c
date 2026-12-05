@@ -275,5 +275,16 @@ int main(int argc, char **argv)
     anim.cursor = 1.5f;
     anim.page = 0.5f;
     render(folder, "5_animating", 0.6f, &anim);
+
+    /* A long page, scrolled part way, to show the scrollbar. */
+    press(MENU_BTN_CIRCLE);
+    for (int i = 0; i < 4; i++)
+        press(MENU_BTN_DOWN);
+    press(MENU_BTN_CROSS); /* Settings */
+    press(MENU_BTN_CROSS); /* Appearance */
+    menu_set_visible_rows(&g_state, 5);
+    for (int i = 0; i < 3; i++)
+        press(MENU_BTN_DOWN);
+    render(folder, "6_scrolling", 0.6f, NULL);
     return 0;
 }
