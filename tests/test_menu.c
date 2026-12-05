@@ -209,7 +209,7 @@ static void test_hold_to_confirm(void)
     CHECK(g_state.stack[1].cursor == 1); /* the warning line is skipped */
 
     press(MENU_BTN_UP);
-    CHECK(g_state.stack[1].cursor == 8); /* wraps past the warning */
+    CHECK(g_state.stack[1].cursor == 7); /* wraps past the warning */
     press(MENU_BTN_DOWN);
     CHECK(g_state.stack[1].cursor == 1);
 
@@ -911,7 +911,6 @@ static void test_unlocks(void)
     fake.solo = true;
     frame(0);
 
-    press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);

@@ -716,6 +716,11 @@ int game_purchase_all_weapons(void)
          * like ammo). This state is what the save keeps. */
         int32_t before = *(volatile int32_t *)(definition + 292);
         ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 2, 0);
+        /* Things that cannot be owned are at least unlocked (state 1), which the
+         * save also keeps. The shop's "unlock all" switch is not saved. */
+        int32_t now = *(volatile int32_t *)(definition + 292);
+        if (now < 1)
+            ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 1, 0);
         if (before != 2 && *(volatile int32_t *)(definition + 292) == 2)
             bought++;
     }
@@ -831,6 +836,5 @@ int game_unlock_everything(void)
     n = game_max_all_upgrades();
     if (n > 0) total += n;
     game_unlock_all_safe_houses();
-    game_unlock_all_shop_items();
     return total;
 }

@@ -390,11 +390,6 @@ static const char *unlock_safe_houses(const MenuItem *item)
     return result(game_unlock_all_safe_houses(), "Safe houses unlocked");
 }
 
-static const char *unlock_shop(const MenuItem *item)
-{
-    (void)item;
-    return result(game_unlock_all_shop_items(), "Shop items unlocked");
-}
 
 /* The one-shot unlocks buy through the game itself, so they are saved with the game. */
 static const char *unlock_report(int count, const char *what)
@@ -439,7 +434,7 @@ static MenuItem k_unlocks_items[] = {
     { .kind = ITEM_INFO, .label = "These change your save. Back it up first." },
     { .kind = ITEM_ACTION, .label = "Unlock Everything", .hold_to_confirm = true,
       .on_activate = unlock_everything, .available = solo,
-      .help = "Skills, weapons, upgrades, safe houses and the shop in one go" },
+      .help = "Skills, weapons, shop items, upgrades and safe houses in one go" },
     { .kind = ITEM_ACTION, .label = "Unlock Skills", .hold_to_confirm = true,
       .on_activate = unlock_skills, .available = solo,
       .help = "Learns every skill for free" },
@@ -451,8 +446,6 @@ static MenuItem k_unlocks_items[] = {
       .help = "Every pouch, holster and wallet at its top level" },
     { .kind = ITEM_ACTION, .label = "Unlock all safe houses", .hold_to_confirm = true,
       .on_activate = unlock_safe_houses, .available = solo },
-    { .kind = ITEM_ACTION, .label = "Unlock all shop items", .hold_to_confirm = true,
-      .on_activate = unlock_shop, .available = solo },
     { .kind = ITEM_ACTION, .label = "Four weapon slots", .hold_to_confirm = true,
       .on_activate = max_weapon_slots, .available = solo,
       .help = "Opens every weapon holster without crafting it" },
@@ -618,7 +611,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 1.0.0" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 1.0.1" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
