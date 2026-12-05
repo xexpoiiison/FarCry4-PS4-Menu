@@ -20,7 +20,7 @@ typedef struct {
     bool fall_damage, collision_immune, skill_lock_off;
     uint32_t weapon_slots;
     int gravity_writes;
-    bool reliability, all_weapons, ignore_player, all_skills;
+    bool reliability, all_weapons, ignore_player, all_skills, free_crafting;
 } FakeGame;
 
 extern FakeGame fake;

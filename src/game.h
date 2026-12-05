@@ -50,3 +50,5 @@ bool game_set_ignore_player(bool enabled);         /* enemies do not react to yo
 
 /* Patches the skills screen so every skill reads as unlocked. Undone with false. */
 bool game_set_unlock_all_skills(bool enabled);
+/* Patches the crafting checks so every recipe is affordable and crafting takes nothing. */
+bool game_set_free_crafting(bool enabled);

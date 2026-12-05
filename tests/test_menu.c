@@ -209,7 +209,7 @@ static void test_hold_to_confirm(void)
     CHECK(g_state.stack[1].cursor == 1); /* the warning line is skipped */
 
     press(MENU_BTN_UP);
-    CHECK(g_state.stack[1].cursor == 5); /* wraps past the warning */
+    CHECK(g_state.stack[1].cursor == 6); /* wraps past the warning */
     press(MENU_BTN_DOWN);
     CHECK(g_state.stack[1].cursor == 1);
 
@@ -868,6 +868,21 @@ static void test_unlocks(void)
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
     press(MENU_BTN_CROSS); /* Unlocks */
+    press(MENU_BTN_UP);
+    CHECK(strcmp(selected()->label, "Free crafting") == 0);
+    press(MENU_BTN_CROSS);
+    frame(0);
+    CHECK(fake.free_crafting);
+    fake.solo = false; /* the patch comes out outside single-player */
+    frame(0);
+    CHECK(!fake.free_crafting);
+    fake.solo = true;
+    frame(0);
+    CHECK(fake.free_crafting);
+    press(MENU_BTN_CROSS);
+    frame(0);
+    CHECK(!fake.free_crafting);
+
     press(MENU_BTN_UP);
     CHECK(strcmp(selected()->label, "All weapons") == 0);
     press(MENU_BTN_CROSS);

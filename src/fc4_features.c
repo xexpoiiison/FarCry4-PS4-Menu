@@ -38,6 +38,7 @@ static float s_fly_speed = 25.0f;
 static bool  s_no_fall_damage;
 static bool  s_collision_immune;
 static bool  s_skill_lock_off;
+static bool  s_free_crafting;
 static bool  s_all_weapons;
 static bool  s_reliability;
 static bool  s_ignore_player;
@@ -77,7 +78,7 @@ static char  s_draw_status[MENU_TEXT] = "Starting";
 
 /* What has been written to the game, so it can be undone once. */
 static bool s_god_applied, s_ammo_applied, s_speed_applied;
-static bool s_fall_applied, s_collision_applied, s_skill_lock_applied, s_skills_patched;
+static bool s_fall_applied, s_collision_applied, s_skill_lock_applied, s_skills_patched, s_crafting_patched;
 static bool s_weapons_applied, s_reliability_applied, s_ignore_applied;
 static int  s_gravity_applied; /* index into k_gravity_values last written */
 static int  s_reapply_ticks;
@@ -398,6 +399,9 @@ static MenuItem k_unlocks_items[] = {
     { .kind = ITEM_TOGGLE, .label = "All weapons", .key = "unlocks.all_weapons",
       .toggle = &s_all_weapons, .available = solo,
       .help = "The game's own developer switch for owning every weapon" },
+    { .kind = ITEM_TOGGLE, .label = "Free crafting", .key = "unlocks.free_crafting",
+      .toggle = &s_free_crafting, .available = solo,
+      .help = "Craft any pouch, holster or syringe with no skins or plants" },
 };
 static Menu k_unlocks = { "Unlocks", k_unlocks_items, COUNT_OF(k_unlocks_items) };
 
@@ -542,7 +546,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.3" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.4" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -716,6 +720,11 @@ static void apply_persistent(void)
     if ((in_solo && s_skill_lock_off) != s_skills_patched) {
         if (game_set_unlock_all_skills(!s_skills_patched))
             s_skills_patched = !s_skills_patched;
+    }
+
+    if ((in_solo && s_free_crafting) != s_crafting_patched) {
+        if (game_set_free_crafting(!s_crafting_patched))
+            s_crafting_patched = !s_crafting_patched;
     }
 
     apply_cheat(game_set_all_weapons, in_solo && s_all_weapons, reapply, in_solo, &s_weapons_applied);

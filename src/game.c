@@ -293,6 +293,56 @@ bool game_set_unlock_all_skills(bool enabled)
     return ok;
 }
 
+/* Free crafting. The five crafting call sites that ask "how many of this item do
+ * you own?" (sub_171BA70) are given a fixed 999 instead, so the menu shows every
+ * recipe as affordable and the craft check passes; the jump in the crafter that
+ * enters the "take the materials" loop is made unconditional past it. Nothing else
+ * in the game calls through these sites, so inventory counts elsewhere are real. */
+typedef struct {
+    uint64_t site;
+    uint8_t  length;
+    uint8_t  original[6];
+    uint8_t  patched[6];
+} CodePatch;
+
+#define OWN_999 { 0xB8, 0xE7, 0x03, 0x00, 0x00 }
+static const CodePatch k_crafting_patches[] = {
+    { 0xE29BD8ULL, 5, { 0xE8, 0x93, 0x1E, 0x8F, 0x00 }, OWN_999 }, /* craftable hints */
+    { 0xEBD05DULL, 5, { 0xE8, 0x0E, 0xEA, 0x85, 0x00 }, OWN_999 }, /* menu: owned count */
+    { 0xEBD798ULL, 5, { 0xE8, 0xD3, 0xE2, 0x85, 0x00 }, OWN_999 }, /* menu: owned count */
+    { 0xF6A079ULL, 5, { 0xE8, 0xF2, 0x19, 0x7B, 0x00 }, OWN_999 }, /* "can craft" notice */
+    { 0xFBA90CULL, 5, { 0xE8, 0x5F, 0x11, 0x76, 0x00 }, OWN_999 }, /* crafter: enough? */
+    { 0xFBA946ULL, 6, { 0x0F, 0x84, 0x6B, 0x01, 0x00, 0x00 },
+                      { 0xE9, 0x6C, 0x01, 0x00, 0x00, 0x90 } },   /* crafter: skip taking */
+};
+
+static bool apply_patches(const CodePatch *patches, size_t count, bool enabled)
+{
+    if (!g_base)
+        return false;
+
+    /* Every site must hold either the original bytes or the patch before any is touched. */
+    for (size_t i = 0; i < count; i++) {
+        const uint8_t *code = game_address(patches[i].site);
+        if (memcmp(code, patches[i].original, patches[i].length) != 0 &&
+            memcmp(code, patches[i].patched, patches[i].length) != 0)
+            return false;
+    }
+
+    bool ok = true;
+    for (size_t i = 0; i < count; i++) {
+        const uint8_t *bytes = enabled ? patches[i].patched : patches[i].original;
+        if (memcmp(game_address(patches[i].site), bytes, patches[i].length) != 0)
+            ok = write_code(patches[i].site, bytes, patches[i].length) && ok;
+    }
+    return ok;
+}
+
+bool game_set_free_crafting(bool enabled)
+{
+    return apply_patches(k_crafting_patches, sizeof(k_crafting_patches) / sizeof(k_crafting_patches[0]), enabled);
+}
+
 static uint8_t *game_clock(void)
 {
     if (!g_base)

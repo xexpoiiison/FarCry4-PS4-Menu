@@ -82,3 +82,4 @@ bool game_set_unlimited_reliability(bool enabled) { if (!fake.solo) return false
 bool game_set_all_weapons(bool enabled) { if (!fake.solo) return false; fake.all_weapons = enabled; return true; }
 bool game_set_ignore_player(bool enabled) { if (!fake.solo) return false; fake.ignore_player = enabled; return true; }
 bool game_set_unlock_all_skills(bool enabled) { fake.all_skills = enabled; return true; }
+bool game_set_free_crafting(bool enabled) { fake.free_crafting = enabled; return true; }

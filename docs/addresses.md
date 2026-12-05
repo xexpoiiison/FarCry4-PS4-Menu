@@ -142,3 +142,19 @@ Vertex format 4: `float x, y, u, v; uint8_t rgba[4]`.
 | What | Address | Notes |
 |---|---|---|
 | scePadReadState import slot | `0x3671AF0` | in the writable data segment; the menu hooks the controller by swapping this pointer (PLT stub `0x2D426F0`) |
+
+## Free crafting (0.9.4)
+
+Retail `SetCraftingFulfill` / `SetCraftingUnlockAll` natives are empty (`ret` at 0x18DD1F0), so crafting is patched in code.
+
+`sub_171BA70(inventory, item)` returns how many of an item the player owns. The crafting call sites below become `mov eax, 999`:
+
+| Site | Caller | Use |
+|------|--------|-----|
+| 0xE29BD8 | sub_E29960 | craftable hints |
+| 0xEBD05D | (unnamed, 0xEBCxxx) | crafting menu owned count |
+| 0xEBD798 | sub_EBD4B0 | crafting menu owned count |
+| 0xF6A079 | sub_F69E30 | "can craft" notice |
+| 0xFBA90C | sub_FBA5D0 | crafter "enough materials?" check |
+
+`sub_FBA5D0` is the `CraftingRecipeCrafted` handler. Its `jz` at 0xFBA946 (`0F 84 6B 01 00 00`) becomes `jmp` (`E9 6C 01 00 00 90`) to 0xFBAAB7, skipping the loop that removes materials.
