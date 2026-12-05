@@ -503,17 +503,13 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
     float row_right = right - (scrolls ? 8.0f * s : 0.0f);
     float cursor = anim->cursor >= 0.0f ? anim->cursor : (float)selected_row;
 
-    /* Selection: a slanted accent bar that glides between rows. */
+    /* Selection: one flat bar in the accent colour - no slant, no sheen, no pulse.
+     * It still slides between rows. */
     if (selected_row >= 0) {
         float by = list_y + cursor * rh + 2.0f * s;
         float bh = rh - 4.0f * s;
-        /* Narrower when the list scrolls, so the scrollbar has a clear gap. */
-        float sel_w = width - 16.0f * s - SKEW * s - (scrolls ? 10.0f * s : 0.0f);
-        slanted(&p, x0 + 8.0f * s, by, sel_w, bh, SKEW * s, a);
-        float sheen[4];
-        with_alpha(sheen, white, 0.05f + 0.07f * anim->pulse);
-        slanted(&p, x0 + 8.0f * s + SKEW * s * 0.5f, by, sel_w, bh * 0.45f,
-                SKEW * s * 0.45f, sheen);
+        float sel_w = width - 16.0f * s - (scrolls ? 12.0f * s : 0.0f);
+        box(&p, x0 + 8.0f * s, by, sel_w, bh, a);
     }
 
     float base_fade = p.fade;
