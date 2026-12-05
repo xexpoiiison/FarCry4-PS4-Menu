@@ -903,12 +903,12 @@ static void test_unlocks(void)
 
 static void test_settings_file(void)
 {
-    const char *path = "build/test_settings.ini";
+    const char *path = "fc4_test_settings.ini";
     remove(path);
     fake_reset();
     menu_reset_defaults(features_root());
     /* The first path cannot be written; the second is used instead. */
-    features_init(&g_state, "no_such_dir/x/settings.ini;build/test_settings.ini");
+    features_init(&g_state, "no_such_dir/x/settings.ini;fc4_test_settings.ini");
     const char *notice = features_take_notice();
     CHECK(notice && strcmp(notice, "Settings file created") == 0);
     CHECK(features_take_notice() == NULL);
@@ -925,7 +925,7 @@ static void test_settings_file(void)
 
     /* A restart reads it back. */
     menu_reset_defaults(features_root());
-    features_init(&g_state, "no_such_dir/x/settings.ini;build/test_settings.ini");
+    features_init(&g_state, "no_such_dir/x/settings.ini;fc4_test_settings.ini");
     notice = features_take_notice();
     CHECK(notice && strncmp(notice, "Settings loaded", 15) == 0);
     frame(0);
