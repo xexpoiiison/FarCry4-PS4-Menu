@@ -440,7 +440,7 @@ static MenuItem k_unlocks_items[] = {
       .help = "Learns every skill for free" },
     { .kind = ITEM_ACTION, .label = "Unlock & Purchase Weapons", .hold_to_confirm = true,
       .on_activate = unlock_weapons, .available = solo,
-      .help = "Unlocks and buys every weapon and attachment in the shop for free" },
+      .help = "Buys every weapon, attachment and paint; other shop items stay buyable" },
     { .kind = ITEM_ACTION, .label = "Unlock Craftables", .hold_to_confirm = true,
       .on_activate = unlock_craftables, .available = solo,
       .help = "Every pouch, holster and wallet at its top level" },
@@ -611,7 +611,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 1.0.2" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 1.0.3" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },

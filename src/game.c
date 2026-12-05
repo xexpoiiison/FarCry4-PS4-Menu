@@ -45,6 +45,8 @@
 #define FN_FIND_INVENTORY_ITEM   0x171B8E0ULL /* (inventory *, uint64 *id) */
 #define FN_LEVEL_UP_ITEM         0x17798E0ULL /* (item *, step, threshold, max level) */
 #define FN_ACTIVATE_ITEM         0x1778960ULL
+#define FN_SHOP_ITEM_KIND        0x1005E60ULL /* (unused, index): which buy path the shop uses */
+#define PTR_POSSESSION_ROOT      (0x375EA88ULL + 0x10) /* saved shop states: tree root */
 #define PTR_ENTITY_WORLD         0x36F43F0ULL
 #define PTR_PLAYER_COMPONENT     (0x3799B70ULL + 0x1C)
 
@@ -85,6 +87,7 @@ typedef void (*FreeList_t)(GameList *list);
 typedef uint8_t *(*FindInventoryItem_t)(uint8_t *inventory, uint64_t *id);
 typedef void (*LevelUpItem_t)(uint8_t *item, int32_t step, uint32_t threshold, uint32_t max_level);
 typedef void (*ActivateItem_t)(uint8_t *item);
+typedef uint32_t (*ShopItemKind_t)(void *unused, uint32_t index);
 
 typedef struct {
     uint64_t address;
@@ -126,6 +129,7 @@ static const Signature k_signatures[] = {
     { FN_FREE_LIST,             "554889e5534883ec38488b1d40115d01488b03488945f048897dc848897dd048" },
     { FN_FIND_INVENTORY_ITEM,   "554889e5415741564154534883ec204989fe4c8b3d974af501498b07488945d8" },
     { FN_LEVEL_UP_ITEM,         "554889e54157415641554154534881ec9800000089cb4189d74189f44989fe48" },
+    { FN_SHOP_ITEM_KIND,        "554889e5415741564154534883ec40488b051aa56602488b00488945d889f7e8" },
     { FN_ACTIVATE_ITEM,         "554889e54157415641554154534881ec480100004989ff488b05127aef01488b" },
 };
 
@@ -693,6 +697,35 @@ static int shop_unlock_ids(int32_t *ids, int capacity)
     return count;
 }
 
+/* The shop's buy path by kind: 0 weapons, 1 and 6 attachments and paints all end
+ * in the saved "bought" state. The rest (syringes, ammo, maps, other items) do
+ * something when bought - add a syringe, reveal a map - so marking them bought
+ * without that only stops the shop selling them. */
+static bool kind_is_owned_outright(uint32_t kind)
+{
+    return kind == 0 || kind == 1 || kind == 6;
+}
+
+/* Puts an item back to plain "unlocked" (state 1), in the item and in the saved
+ * map. The game's own setter only ever raises the state. */
+static void lower_to_unlocked(uint8_t *definition)
+{
+    *(volatile int32_t *)(definition + 292) = 1;
+    uint16_t key = *(uint16_t *)(definition + 20);
+    uint8_t *found = NULL;
+    uint8_t *node = read_pointer(game_address(PTR_POSSESSION_ROOT));
+    for (int depth = 0; node && depth < 64; depth++) {
+        if (*(uint16_t *)(node + 28) < key) {
+            node = read_pointer(node + 8);
+        } else {
+            found = node;
+            node = read_pointer(node);
+        }
+    }
+    if (found && *(uint16_t *)(found + 28) == key)
+        *(volatile int32_t *)(found + 32) = 1;
+}
+
 int game_purchase_all_weapons(void)
 {
     uint8_t *component = shop_component();
@@ -704,24 +737,29 @@ int game_purchase_all_weapons(void)
         uint8_t *definition = ((GetShopItem_t)game_address(FN_SHOP_ITEM))(index);
         if (!definition)
             continue;
-        /* Items that hand out an unlock (signature weapons and the like) get it. */
+        uint32_t kind = ((ShopItemKind_t)game_address(FN_SHOP_ITEM_KIND))(NULL, index);
+        int32_t before = *(volatile int32_t *)(definition + 292);
+
+        if (!kind_is_owned_outright(kind)) {
+            /* Buyable in the shop as normal. Undoes 1.0.0/1.0.1 marking these bought. */
+            if (before == 2)
+                lower_to_unlocked(definition);
+            else if (before < 1)
+                ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 1, 0);
+            continue;
+        }
+
+        /* Weapons that hand out an unlock (signature weapons) get it. */
         int32_t unlock_id = *(int32_t *)(definition + 92);
         if (unlock_id != -1) {
             uint8_t *entry = find_entry(component, unlock_id);
             if (entry)
                 buy_entry(component, entry);
         }
-        /* Then the item is marked bought, exactly as the shop's buy button does
-         * (state 2, not forced: the game itself skips things that cannot be owned,
-         * like ammo). This state is what the save keeps. */
-        int32_t before = *(volatile int32_t *)(definition + 292);
-        ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 2, 0);
-        /* Things that cannot be owned are at least unlocked (state 1), which the
-         * save also keeps. The shop's "unlock all" switch is not saved. */
-        int32_t now = *(volatile int32_t *)(definition + 292);
-        if (now < 1)
-            ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 1, 0);
-        if (before != 2 && *(volatile int32_t *)(definition + 292) == 2)
+        /* State 3 is "fitted" for attachments; leave it. */
+        if (before < 2)
+            ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 2, 1);
+        if (before < 2 && *(volatile int32_t *)(definition + 292) == 2)
             bought++;
     }
     return bought;
