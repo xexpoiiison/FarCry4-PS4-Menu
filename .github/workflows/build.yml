@@ -47,6 +47,13 @@ jobs:
         run: |
           llvm-readelf --dyn-syms build/fc4_menu.elf | awk '$7 == "UND" && $8 != "" {print $8}' | sort -u | tee build/imports.txt
 
+      - name: Check imports load on the console
+        run: |
+          # Every import must be one a console build has already loaded with. An
+          # unknown one (clang once emitted bcmp) stops GoldHEN loading the plugin.
+          unknown=$(comm -23 build/imports.txt <(sort -u tools/known_imports.txt))
+          if [ -n "$unknown" ]; then echo "Imports not known to load: $unknown"; exit 1; fi
+
       - name: Upload plugin
         uses: actions/upload-artifact@v4
         with:

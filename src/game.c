@@ -229,6 +229,20 @@ bool game_set_ignore_player(bool enabled)         { return set_cheat(0x44, enabl
 static const uint64_t k_skill_sites[] = { 0xFE4629ULL, 0xFE6BE6ULL, 0xFE8A06ULL, 0xFE9967ULL, 0xFE9A92ULL };
 static const uint8_t k_true_call[5] = { 0xB0, 0x01, 0x90, 0x90, 0x90 };
 
+/* Byte compare that cannot become a libc call: clang turns memcmp(...) == 0 with a
+ * variable length into bcmp, which the PS4's libc does not export, and an
+ * unresolved import stops the whole plugin from loading. */
+static bool same_bytes(const void *a, const void *b, size_t length)
+{
+    const volatile uint8_t *x = a;
+    const volatile uint8_t *y = b;
+    for (size_t i = 0; i < length; i++) {
+        if (x[i] != y[i])
+            return false;
+    }
+    return true;
+}
+
 static bool write_code(uint64_t ida_address, const uint8_t *bytes, size_t length)
 {
     uint8_t *target = game_address(ida_address);
@@ -247,7 +261,7 @@ static bool write_code(uint64_t ida_address, const uint8_t *bytes, size_t length
         if (sys_sdk_proc_rw(&request) != 0)
             return false;
     }
-    return memcmp(target, bytes, length) == 0;
+    return same_bytes(target, bytes, length);
 }
 
 static bool is_debug_call(uint64_t ida_address)
@@ -262,7 +276,7 @@ static bool is_debug_call(uint64_t ida_address)
 
 static bool is_patched(uint64_t ida_address)
 {
-    return memcmp(game_address(ida_address), k_true_call, sizeof(k_true_call)) == 0;
+    return same_bytes(game_address(ida_address), k_true_call, sizeof(k_true_call));
 }
 
 bool game_set_unlock_all_skills(bool enabled)
@@ -287,7 +301,7 @@ bool game_set_unlock_all_skills(bool enabled)
             bytes[0] = 0xE8;
             memcpy(bytes + 1, &relative, sizeof(relative));
         }
-        if (memcmp(game_address(site), bytes, sizeof(bytes)) != 0)
+        if (!same_bytes(game_address(site), bytes, sizeof(bytes)))
             ok = write_code(site, bytes, sizeof(bytes)) && ok;
     }
     return ok;
@@ -324,15 +338,15 @@ static bool apply_patches(const CodePatch *patches, size_t count, bool enabled)
     /* Every site must hold either the original bytes or the patch before any is touched. */
     for (size_t i = 0; i < count; i++) {
         const uint8_t *code = game_address(patches[i].site);
-        if (memcmp(code, patches[i].original, patches[i].length) != 0 &&
-            memcmp(code, patches[i].patched, patches[i].length) != 0)
+        if (!same_bytes(code, patches[i].original, patches[i].length) &&
+            !same_bytes(code, patches[i].patched, patches[i].length))
             return false;
     }
 
     bool ok = true;
     for (size_t i = 0; i < count; i++) {
         const uint8_t *bytes = enabled ? patches[i].patched : patches[i].original;
-        if (memcmp(game_address(patches[i].site), bytes, patches[i].length) != 0)
+        if (!same_bytes(game_address(patches[i].site), bytes, patches[i].length))
             ok = write_code(patches[i].site, bytes, patches[i].length) && ok;
     }
     return ok;
