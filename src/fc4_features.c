@@ -474,7 +474,7 @@ static const char *save_now(const MenuItem *item)
     if (count < 0)
         snprintf(s_message, sizeof(s_message), "Could not write settings");
     else
-        snprintf(s_message, sizeof(s_message), "Saved %d settings to %s", count, s_config_path);
+        snprintf(s_message, sizeof(s_message), "Saved %d settings", count);
     return s_message;
 }
 
