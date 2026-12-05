@@ -634,21 +634,32 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
     }
     p.fade = base_fade;
 
-    /* Scrollbar: one solid pill in the accent colour, rounded at both ends. */
+    /* Scroll rail: one short tick per item down the right edge, like a minimap.
+     * Items on screen are brighter, the rest faint, and the selected item is a
+     * longer accent tick. */
     if (scrolls) {
-        float area = view->row_count * rh - 8.0f * s;
-        float top = list_y + 4.0f * s;
-        float thumb = area * view->row_count / view->total;
-        if (thumb < 18.0f * s)
-            thumb = 18.0f * s;
-        float travel = view->total > 1 ? (area - thumb) * view->cursor / (view->total - 1) : 0.0f;
-        float w = 3.0f * s;
-        float cap = 1.0f * s;
-        float sx = x1 - 6.0f * s;
-        float ty0 = top + travel;
-        box(&p, sx + cap, ty0, w - 2.0f * cap, cap, a);
-        box(&p, sx, ty0 + cap, w, thumb - 2.0f * cap, a);
-        box(&p, sx + cap, ty0 + thumb - cap, w - 2.0f * cap, cap, a);
+        float area = view->row_count * rh - 10.0f * s;
+        float top = list_y + 5.0f * s;
+        float step = view->total > 1 ? area / (float)(view->total - 1) : 0.0f;
+        int first = selected_row >= 0 ? view->cursor - selected_row : 0;
+        int last = first + view->row_count - 1;
+        float tick_h = (step < 6.0f * s ? step * 0.45f : 2.0f * s);
+        if (tick_h < 1.0f * s)
+            tick_h = 1.0f * s;
+        float shown[4], hidden[4];
+        with_alpha(shown, white, 0.38f);
+        with_alpha(hidden, white, 0.12f);
+        float edge = x1 - 4.0f * s;
+        for (int i = 0; i < view->total; i++) {
+            float ty = top + step * i - tick_h * 0.5f;
+            if (i == view->cursor) {
+                box(&p, edge - 9.0f * s, ty - 0.5f * s, 9.0f * s, tick_h + 1.0f * s, a);
+            } else {
+                bool on_screen = i >= first && i <= last;
+                float w = on_screen ? 5.0f * s : 3.0f * s;
+                box(&p, edge - w, ty, w, tick_h, on_screen ? shown : hidden);
+            }
+        }
     }
 
     /* Footer: button glyphs, or the result of the last action. */
