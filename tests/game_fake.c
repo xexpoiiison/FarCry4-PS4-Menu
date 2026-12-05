@@ -83,3 +83,8 @@ bool game_set_all_weapons(bool enabled) { if (!fake.solo) return false; fake.all
 bool game_set_ignore_player(bool enabled) { if (!fake.solo) return false; fake.ignore_player = enabled; return true; }
 bool game_set_unlock_all_skills(bool enabled) { fake.all_skills = enabled; return true; }
 bool game_set_free_crafting(bool enabled) { fake.free_crafting = enabled; return true; }
+int game_unlock_all_skills_now(void) { if (!fake.solo) return -1; return ++fake.skills_bought == 1 ? 40 : 0; }
+int game_purchase_all_weapons(void) { if (!fake.solo) return -1; fake.weapons_bought++; return 12; }
+int game_max_all_upgrades(void) { if (!fake.solo) return -1; fake.upgrades_bought++; return 7; }
+int game_buy_whole_catalog(void) { return fake.solo ? 0 : -1; }
+int game_unlock_everything(void) { if (!fake.solo) return -1; fake.everything++; fake.safe_houses++; fake.shop++; return 59; }

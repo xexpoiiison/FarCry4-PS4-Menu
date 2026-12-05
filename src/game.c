@@ -36,6 +36,15 @@
 #define FN_PLAYER_COMPONENT_TYPE 0x20345E0ULL /* registers the type below */
 #define FN_GET_COMPONENT         0x661DE0ULL  /* (entity *, type *) */
 #define FN_RELEASE_HANDLE        0x518730ULL
+#define FN_SHOP_COMPONENT        0x0FE6A00ULL /* () -> the player's purchase component */
+#define FN_PURCHASE              0x10DD4A0ULL /* (component *, int *id, bool charge, bool remote) */
+#define FN_SHOP_ITEM             0x18D7530ULL /* (uint16 index) -> shop item definition */
+#define FN_SET_POSSESSION        0x18D5C10ULL /* (definition *, state, force); 2 = purchased */
+#define FN_LIST_RECIPES          0x18D9A70ULL /* (list *) every crafting recipe */
+#define FN_FREE_LIST             0x209F240ULL
+#define FN_FIND_INVENTORY_ITEM   0x171B8E0ULL /* (inventory *, uint64 *id) */
+#define FN_LEVEL_UP_ITEM         0x17798E0ULL /* (item *, step, threshold, max level) */
+#define FN_ACTIVATE_ITEM         0x1778960ULL
 #define PTR_ENTITY_WORLD         0x36F43F0ULL
 #define PTR_PLAYER_COMPONENT     (0x3799B70ULL + 0x1C)
 
@@ -66,6 +75,16 @@ typedef void (*EntityLookup_t)(uint8_t **handle, void *world, uint64_t entity_id
 typedef void (*RegisterType_t)(void);
 typedef uint8_t *(*GetComponent_t)(uint8_t *entity, void *type);
 typedef void (*ReleaseHandle_t)(uint8_t *handle);
+typedef uint8_t *(*GetShopComponent_t)(void);
+typedef uint8_t (*Purchase_t)(uint8_t *component, int32_t *id, uint8_t charge, uint64_t remote);
+typedef uint8_t *(*GetShopItem_t)(uint32_t index);
+typedef void (*SetPossession_t)(uint8_t *definition, int32_t state, uint8_t force);
+typedef struct { uint8_t **data; uint64_t meta; } GameList; /* count in the low 32 bits of meta */
+typedef void (*ListRecipes_t)(GameList *list);
+typedef void (*FreeList_t)(GameList *list);
+typedef uint8_t *(*FindInventoryItem_t)(uint8_t *inventory, uint64_t *id);
+typedef void (*LevelUpItem_t)(uint8_t *item, int32_t step, uint32_t threshold, uint32_t max_level);
+typedef void (*ActivateItem_t)(uint8_t *item);
 
 typedef struct {
     uint64_t address;
@@ -99,6 +118,15 @@ static const Signature k_signatures[] = {
     { FN_PLAYER_COMPONENT_TYPE, "554889e5415741564154534883ec104c8b359abd6301498b06488945d84c8d3d" },
     { FN_GET_COMPONENT,         "554889e54157415641554154534883ec184989f54989fe488b0592e50003488b" },
     { FN_RELEASE_HANDLE,        "554889e553504889fb4885db74164889dfe8eafdffff4889df4883c4085b5de9" },
+    { FN_SHOP_COMPONENT,        "554889e541574156534883ec184c8b3d7c996802498b07488945e0488d050ec2" },
+    { FN_PURCHASE,              "554889e54157415641554154534883ec688955844989f64989fc488b05cf2e59" },
+    { FN_SHOP_ITEM,             "554889e541574156534883ec184c8b3d4c8ed901498b07488945e0488d0546ad" },
+    { FN_SET_POSSESSION,        "554889e5415741564154534883ec304189d74189f64889fb488b0561a7d90148" },
+    { FN_LIST_RECIPES,          "554889e54157415641554154534883ec584989fc488b050569d901488b004889" },
+    { FN_FREE_LIST,             "554889e5534883ec38488b1d40115d01488b03488945f048897dc848897dd048" },
+    { FN_FIND_INVENTORY_ITEM,   "554889e5415741564154534883ec204989fe4c8b3d974af501498b07488945d8" },
+    { FN_LEVEL_UP_ITEM,         "554889e54157415641554154534881ec9800000089cb4189d74189f44989fe48" },
+    { FN_ACTIVATE_ITEM,         "554889e54157415641554154534881ec480100004989ff488b05127aef01488b" },
 };
 
 static uint64_t g_base;
@@ -600,4 +628,200 @@ bool game_set_weapon_slots(uint32_t count)
     if (raised)
         ((SetWeaponSlots_t)game_address(FN_SET_WEAPON_SLOTS))(&id, count);
     return raised;
+}
+
+/* ---- Permanent unlocks ----------------------------------------------------
+ * Everything here goes through the game's own purchase path, so it is written to
+ * the save like a normal purchase. The player's purchase component holds a catalog
+ * (+64, count +72, 40-byte entries: +0 item, +28 id) of everything that can be
+ * owned: skills and the unlocks behind shop weapons. Buying with charge = 0 is how
+ * the game hands out story and level rewards. */
+
+#define SHOP_ITEM_INDICES 0x10000 /* shop items are looked up by a 16-bit index */
+#define MAX_WEAPON_IDS    1024
+#define MAX_LEVEL_STEPS   10
+
+static uint8_t *shop_component(void)
+{
+    if (!game_is_solo_ready())
+        return NULL;
+    return ((GetShopComponent_t)game_address(FN_SHOP_COMPONENT))();
+}
+
+/* Buys one catalog entry up to its maximum count. Returns true if anything was bought. */
+static bool buy_entry(uint8_t *component, uint8_t *entry)
+{
+    uint8_t *item = read_pointer(entry);
+    if (!item)
+        return false;
+
+    int32_t id = *(int32_t *)(entry + 28);
+    uint8_t *data = read_pointer(item + 24);
+    uint32_t max = data ? *(uint32_t *)(data + 8) : 1;
+    bool bought = false;
+    for (int i = 0; i < MAX_LEVEL_STEPS && *(volatile uint32_t *)(item + 16) < max; i++) {
+        if (!((Purchase_t)game_address(FN_PURCHASE))(component, &id, 0, 0))
+            break;
+        bought = true;
+    }
+    return bought;
+}
+
+static uint8_t *find_entry(uint8_t *component, int32_t id)
+{
+    uint8_t *entries = read_pointer(component + 64);
+    uint32_t count = *(uint32_t *)(component + 72);
+    for (uint32_t i = 0; entries && i < count; i++) {
+        if (*(int32_t *)(entries + 40 * i + 28) == id)
+            return entries + 40 * i;
+    }
+    return NULL;
+}
+
+/* Walks every shop item that hands out an unlock (weapons and their kin). */
+static int shop_unlock_ids(int32_t *ids, int capacity)
+{
+    int count = 0;
+    for (uint32_t index = 0; index < SHOP_ITEM_INDICES && count < capacity; index++) {
+        uint8_t *definition = ((GetShopItem_t)game_address(FN_SHOP_ITEM))(index);
+        if (!definition)
+            continue;
+        int32_t id = *(int32_t *)(definition + 92);
+        if (id != -1)
+            ids[count++] = id;
+    }
+    return count;
+}
+
+int game_purchase_all_weapons(void)
+{
+    uint8_t *component = shop_component();
+    if (!component)
+        return -1;
+
+    int bought = 0;
+    for (uint32_t index = 0; index < SHOP_ITEM_INDICES; index++) {
+        uint8_t *definition = ((GetShopItem_t)game_address(FN_SHOP_ITEM))(index);
+        if (!definition || *(int32_t *)(definition + 92) == -1)
+            continue;
+        uint8_t *entry = find_entry(component, *(int32_t *)(definition + 92));
+        if (entry && buy_entry(component, entry))
+            bought++;
+        /* What the shop does after a sale: the item now reads as owned. */
+        ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 2, 1);
+    }
+    return bought;
+}
+
+/* Skills: everything in the catalog that is not a shop weapon's unlock. */
+int game_unlock_all_skills_now(void)
+{
+    uint8_t *component = shop_component();
+    if (!component)
+        return -1;
+
+    static int32_t weapon_ids[MAX_WEAPON_IDS];
+    int weapon_count = shop_unlock_ids(weapon_ids, MAX_WEAPON_IDS);
+
+    int bought = 0;
+    uint32_t count = *(uint32_t *)(component + 72);
+    for (uint32_t i = 0; i < count; i++) {
+        uint8_t *entries = read_pointer(component + 64); /* re-read: buying may grow other lists */
+        if (!entries)
+            break;
+        uint8_t *entry = entries + 40 * i;
+        int32_t id = *(int32_t *)(entry + 28);
+        bool weapon = false;
+        for (int w = 0; w < weapon_count && !weapon; w++)
+            weapon = weapon_ids[w] == id;
+        if (!weapon && buy_entry(component, entry))
+            bought++;
+    }
+    return bought;
+}
+
+/* Every catalog entry, skills and weapon unlocks alike. */
+int game_buy_whole_catalog(void)
+{
+    uint8_t *component = shop_component();
+    if (!component)
+        return -1;
+
+    int bought = 0;
+    uint32_t count = *(uint32_t *)(component + 72);
+    for (uint32_t i = 0; i < count; i++) {
+        uint8_t *entries = read_pointer(component + 64);
+        if (!entries)
+            break;
+        if (buy_entry(component, entries + 40 * i))
+            bought++;
+    }
+    return bought;
+}
+
+/* Crafted upgrades (pouches, holsters, wallet...): each inventory upgrade item is
+ * levelled up to its recipe's maximum, the way the crafting menu does it. */
+int game_max_all_upgrades(void)
+{
+    uint64_t id;
+    if (!local_player(&id))
+        return -1;
+
+    uint8_t *handle = NULL;
+    void *world = *(void **)game_address(PTR_ENTITY_WORLD);
+    ((EntityLookup_t)game_address(FN_ENTITY_LOOKUP))(&handle, world, id);
+    if (!handle)
+        return -1;
+
+    int upgraded = -1;
+    uint8_t *entity = read_pointer(handle + 0x10);
+    if (entity) {
+        ((RegisterType_t)game_address(FN_PLAYER_COMPONENT_TYPE))();
+        uint8_t *component = ((GetComponent_t)game_address(FN_GET_COMPONENT))(
+            entity, game_address(PTR_PLAYER_COMPONENT));
+        uint8_t *base = component ? read_pointer(component + 0x70) : NULL;
+        if (base) {
+            uint8_t *inventory = base + 0x10C8;
+            GameList recipes = { NULL, 0 };
+            ((ListRecipes_t)game_address(FN_LIST_RECIPES))(&recipes);
+            upgraded = 0;
+            uint32_t count = (uint32_t)recipes.meta;
+            for (uint32_t i = 0; recipes.data && i < count; i++) {
+                uint8_t *recipe = recipes.data[i];
+                if (!recipe)
+                    continue;
+                uint64_t item_id = *(uint64_t *)(recipe + 40);
+                uint8_t *item = ((FindInventoryItem_t)game_address(FN_FIND_INVENTORY_ITEM))(inventory, &item_id);
+                if (!item || *(uint32_t *)(item + 208) != 2) /* 2: an upgrade with levels */
+                    continue;
+                uint32_t max_level = *(uint32_t *)(recipe + 152);
+                if (*(volatile uint32_t *)(item + 152) >= max_level)
+                    continue;
+                for (int step = 0; step < MAX_LEVEL_STEPS && *(volatile uint32_t *)(item + 152) < max_level; step++)
+                    ((LevelUpItem_t)game_address(FN_LEVEL_UP_ITEM))(item, 1, 1, max_level);
+                ((ActivateItem_t)game_address(FN_ACTIVATE_ITEM))(item);
+                upgraded++;
+            }
+            ((FreeList_t)game_address(FN_FREE_LIST))(&recipes);
+        }
+    }
+    if (--*(volatile int32_t *)(handle + 8) == 0)
+        ((ReleaseHandle_t)game_address(FN_RELEASE_HANDLE))(handle);
+    return upgraded;
+}
+
+int game_unlock_everything(void)
+{
+    if (!game_is_solo_ready())
+        return -1;
+    int total = 0;
+    int n = game_purchase_all_weapons();
+    if (n > 0) total += n;
+    n = game_buy_whole_catalog();
+    if (n > 0) total += n;
+    n = game_max_all_upgrades();
+    if (n > 0) total += n;
+    game_unlock_all_safe_houses();
+    game_unlock_all_shop_items();
+    return total;
 }

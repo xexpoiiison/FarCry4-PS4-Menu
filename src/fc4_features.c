@@ -42,9 +42,9 @@ static bool  s_fly;
 static float s_fly_speed = 25.0f;
 static bool  s_no_fall_damage;
 static bool  s_collision_immune;
-static bool  s_skill_lock_off = true; /* the unlocks are meant to stay on */
+static bool  s_skill_lock_off; /* set by the unlock buttons for the session */
 static bool  s_free_crafting = true;
-static bool  s_all_weapons = true;
+static bool  s_all_weapons;
 static bool  s_reliability;
 static bool  s_ignore_player;
 static uint32_t s_pad;
@@ -389,8 +389,59 @@ static const char *unlock_shop(const MenuItem *item)
     return result(game_unlock_all_shop_items(), "Shop items unlocked");
 }
 
+/* The one-shot unlocks buy through the game itself, so they are saved with the game. */
+static const char *unlock_report(int count, const char *what)
+{
+    if (count < 0)
+        return result(false, "");
+    if (count == 0)
+        snprintf(s_message, sizeof(s_message), "%s: already had everything", what);
+    else
+        snprintf(s_message, sizeof(s_message), "%s: %d unlocked. Save the game.", what, count);
+    return s_message;
+}
+
+static const char *unlock_skills(const MenuItem *item)
+{
+    (void)item;
+    s_skill_lock_off = true; /* the tree reads as open too */
+    return unlock_report(game_unlock_all_skills_now(), "Skills");
+}
+
+static const char *unlock_weapons(const MenuItem *item)
+{
+    (void)item;
+    return unlock_report(game_purchase_all_weapons(), "Weapons");
+}
+
+static const char *unlock_craftables(const MenuItem *item)
+{
+    (void)item;
+    return unlock_report(game_max_all_upgrades(), "Upgrades");
+}
+
+static const char *unlock_everything(const MenuItem *item)
+{
+    (void)item;
+    s_skill_lock_off = true;
+    game_set_weapon_slots(4);
+    return unlock_report(game_unlock_everything(), "Everything");
+}
+
 static MenuItem k_unlocks_items[] = {
     { .kind = ITEM_INFO, .label = "These change your save. Back it up first." },
+    { .kind = ITEM_ACTION, .label = "Unlock Everything", .hold_to_confirm = true,
+      .on_activate = unlock_everything, .available = solo,
+      .help = "Skills, weapons, upgrades, safe houses and the shop in one go" },
+    { .kind = ITEM_ACTION, .label = "Unlock Skills", .hold_to_confirm = true,
+      .on_activate = unlock_skills, .available = solo,
+      .help = "Learns every skill for free" },
+    { .kind = ITEM_ACTION, .label = "Unlock & Purchase Weapons", .hold_to_confirm = true,
+      .on_activate = unlock_weapons, .available = solo,
+      .help = "Unlocks and buys every shop weapon for free" },
+    { .kind = ITEM_ACTION, .label = "Unlock Craftables", .hold_to_confirm = true,
+      .on_activate = unlock_craftables, .available = solo,
+      .help = "Every pouch, holster and wallet at its top level" },
     { .kind = ITEM_ACTION, .label = "Unlock all safe houses", .hold_to_confirm = true,
       .on_activate = unlock_safe_houses, .available = solo },
     { .kind = ITEM_ACTION, .label = "Unlock all shop items", .hold_to_confirm = true,
@@ -398,12 +449,6 @@ static MenuItem k_unlocks_items[] = {
     { .kind = ITEM_ACTION, .label = "Four weapon slots", .hold_to_confirm = true,
       .on_activate = max_weapon_slots, .available = solo,
       .help = "Opens every weapon holster without crafting it" },
-    { .kind = ITEM_TOGGLE, .label = "Unlock all skills", .key = "unlocks.skill_lock",
-      .toggle = &s_skill_lock_off, .toggle_default = true, .available = solo,
-      .help = "Skips the story and tree locks. You still need skill points." },
-    { .kind = ITEM_TOGGLE, .label = "All weapons", .key = "unlocks.all_weapons",
-      .toggle = &s_all_weapons, .toggle_default = true, .available = solo,
-      .help = "The game's own developer switch for owning every weapon" },
     { .kind = ITEM_TOGGLE, .label = "Free crafting", .key = "unlocks.free_crafting",
       .toggle = &s_free_crafting, .toggle_default = true, .available = solo,
       .help = "Craft any pouch, holster or syringe with no skins or plants" },
@@ -592,7 +637,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.4" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.5" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -634,6 +679,7 @@ const char *features_next_layer(MenuState *state, int layers)
 void features_init(MenuState *state, const char *config_path)
 {
     s_state = state;
+    s_skill_lock_off = false;
     s_config_path[0] = '\0';
     s_config_path_count = 0;
     s_notice[0] = '\0';

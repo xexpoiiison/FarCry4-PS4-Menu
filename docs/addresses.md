@@ -158,3 +158,19 @@ Retail `SetCraftingFulfill` / `SetCraftingUnlockAll` natives are empty (`ret` at
 | 0xFBA90C | sub_FBA5D0 | crafter "enough materials?" check |
 
 `sub_FBA5D0` is the `CraftingRecipeCrafted` handler. Its `jz` at 0xFBA946 (`0F 84 6B 01 00 00`) becomes `jmp` (`E9 6C 01 00 00 90`) to 0xFBAAB7, skipping the loop that removes materials.
+
+## One-shot unlocks (0.9.5)
+
+All go through the game's own purchase path, so they save like normal purchases.
+
+| IDA address | Use |
+|---|---|
+| 0x0FE6A00 | `GetShopComponent()` – player's purchase component C. Catalog at C+64 (count u32 C+72, 40-byte entries: +0 item, +28 id); item+16 owned, *(item+24)+8 max |
+| 0x10DD4A0 | `Purchase(C, int *id, charge, remote)` – buys one; returns 0 at max. Called with charge = 0 |
+| 0x18D7530 | `GetShopItem(u16 index)` – shop definition or NULL; def+92 linked unlock id (-1 none) |
+| 0x18D5C10 | `SetPossession(def, state, force)` – 2 = purchased, saved |
+| 0x18D9A70 / 0x209F240 | list all crafting recipes / free the list. recipe+40 inventory id, recipe+152 max level |
+| 0x171B8E0 | find inventory item by id (inventory = [player component+0x70]+0x10C8); item+208 type (2 = upgrade), item+152 level |
+| 0x17798E0 / 0x1778960 | level an item up one step / activate it (what the crafting menu does) |
+
+Skills = catalog entries that are not a shop weapon's unlock id.

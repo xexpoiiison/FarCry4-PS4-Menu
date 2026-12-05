@@ -209,7 +209,7 @@ static void test_hold_to_confirm(void)
     CHECK(g_state.stack[1].cursor == 1); /* the warning line is skipped */
 
     press(MENU_BTN_UP);
-    CHECK(g_state.stack[1].cursor == 6); /* wraps past the warning */
+    CHECK(g_state.stack[1].cursor == 8); /* wraps past the warning */
     press(MENU_BTN_DOWN);
     CHECK(g_state.stack[1].cursor == 1);
 
@@ -866,39 +866,52 @@ static void test_unlocks(void)
     start();
     for (int i = 0; i < 60; i++) /* within a second */
         frame(0);
-    /* The unlocks are on from the start, so they hold without the menu being touched. */
-    CHECK(fake.free_crafting && fake.all_weapons && fake.all_skills && fake.skill_lock_off);
+    /* Free crafting is on from the start; the rest are one-shot buttons. */
+    CHECK(fake.free_crafting && !fake.all_weapons && !fake.all_skills);
 
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
     press(MENU_BTN_CROSS); /* Unlocks */
-    press(MENU_BTN_UP);
-    CHECK(strcmp(selected()->label, "Free crafting") == 0);
-    fake.solo = false; /* the patches come out outside single-player */
+    CHECK(strcmp(selected()->label, "Unlock Everything") == 0);
+    hold(MENU_BTN_CROSS, MENU_CONFIRM_FRAMES);
     frame(0);
-    CHECK(!fake.free_crafting && !fake.all_skills);
+    CHECK(fake.everything == 1 && fake.weapon_slots == 4);
+    CHECK(strcmp(g_state.status, "Everything: 59 unlocked. Save the game.") == 0);
+
+    press(MENU_BTN_DOWN);
+    CHECK(strcmp(selected()->label, "Unlock Skills") == 0);
+    hold(MENU_BTN_CROSS, MENU_CONFIRM_FRAMES);
+    frame(0);
+    CHECK(fake.skills_bought == 1);
+    CHECK(strcmp(g_state.status, "Skills: 40 unlocked. Save the game.") == 0);
+    frame(0);
+    CHECK(fake.skill_lock_off && fake.all_skills);
+    hold(MENU_BTN_CROSS, MENU_CONFIRM_FRAMES);
+    frame(0);
+    CHECK(strcmp(g_state.status, "Skills: already had everything") == 0);
+
+    press(MENU_BTN_DOWN);
+    CHECK(strcmp(selected()->label, "Unlock & Purchase Weapons") == 0);
+    hold(MENU_BTN_CROSS, MENU_CONFIRM_FRAMES);
+    frame(0);
+    CHECK(fake.weapons_bought == 1);
+
+    press(MENU_BTN_DOWN);
+    CHECK(strcmp(selected()->label, "Unlock Craftables") == 0);
+    hold(MENU_BTN_CROSS, MENU_CONFIRM_FRAMES);
+    frame(0);
+    CHECK(fake.upgrades_bought == 1);
+
+    /* Outside single-player the buttons are greyed out and buy nothing. */
+    fake.solo = false;
+    hold(MENU_BTN_CROSS, MENU_CONFIRM_FRAMES);
+    frame(0);
+    CHECK(fake.upgrades_bought == 1);
+    CHECK(!fake.free_crafting);
     fake.solo = true;
     frame(0);
-    CHECK(fake.free_crafting && fake.all_skills && fake.all_weapons);
-
-    press(MENU_BTN_CROSS);
-    frame(0);
-    CHECK(!fake.free_crafting);
-    press(MENU_BTN_UP);
-    CHECK(strcmp(selected()->label, "All weapons") == 0);
-    press(MENU_BTN_CROSS);
-    frame(0);
-    CHECK(!fake.all_weapons);
-    press(MENU_BTN_UP);
-    CHECK(strcmp(selected()->label, "Unlock all skills") == 0);
-    press(MENU_BTN_CROSS);
-    frame(0);
-    CHECK(!fake.all_skills && !fake.skill_lock_off);
-
-    press(MENU_BTN_CROSS);
-    frame(0);
-    CHECK(fake.all_skills && fake.skill_lock_off);
+    CHECK(fake.free_crafting);
 }
 
 static void test_settings_file(void)
@@ -929,7 +942,7 @@ static void test_settings_file(void)
     notice = features_take_notice();
     CHECK(notice && strncmp(notice, "Settings loaded", 15) == 0);
     frame(0);
-    CHECK(!fake.free_crafting && fake.all_weapons);
+    CHECK(!fake.free_crafting);
     remove(path);
 
     menu_reset_defaults(features_root());

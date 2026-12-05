@@ -52,3 +52,11 @@ bool game_set_ignore_player(bool enabled);         /* enemies do not react to yo
 bool game_set_unlock_all_skills(bool enabled);
 /* Patches the crafting checks so every recipe is affordable and crafting takes nothing. */
 bool game_set_free_crafting(bool enabled);
+
+/* Permanent unlocks through the game's own purchase path (saved with the game).
+ * Each returns how many things it bought or levelled, or -1 outside single-player. */
+int game_unlock_all_skills_now(void);  /* every skill, free */
+int game_purchase_all_weapons(void);   /* every shop weapon, unlocked and owned */
+int game_max_all_upgrades(void);       /* every crafted upgrade at its top level */
+int game_buy_whole_catalog(void);      /* everything the purchase catalog holds */
+int game_unlock_everything(void);      /* all of the above plus safe houses and the shop */
