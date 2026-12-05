@@ -107,7 +107,9 @@ static void test_navigation(void)
 
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
-    press(MENU_BTN_RIGHT); /* Rewards opens with Right too */
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_RIGHT); /* Movement opens with Right too */
     CHECK(g_state.depth == 3);
     press(MENU_BTN_CIRCLE);
     CHECK(g_state.depth == 2);
@@ -159,6 +161,8 @@ static void test_slider_and_action(void)
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
     press(MENU_BTN_CROSS); /* Rewards, cursor on Money amount */
 
     char value[MENU_TEXT];
@@ -205,7 +209,7 @@ static void test_hold_to_confirm(void)
     CHECK(g_state.stack[1].cursor == 1); /* the warning line is skipped */
 
     press(MENU_BTN_UP);
-    CHECK(g_state.stack[1].cursor == 4); /* wraps past the warning */
+    CHECK(g_state.stack[1].cursor == 5); /* wraps past the warning */
     press(MENU_BTN_DOWN);
     CHECK(g_state.stack[1].cursor == 1);
 
@@ -790,6 +794,8 @@ static void test_movement(void)
     press(MENU_BTN_CROSS); /* Player */
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
     CHECK(strcmp(selected()->label, "Movement") == 0);
     press(MENU_BTN_CROSS);
 
@@ -855,6 +861,38 @@ static void test_movement(void)
     press(MENU_BTN_SQUARE);
 }
 
+static void test_unlocks(void)
+{
+    start();
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_CROSS); /* Unlocks */
+    press(MENU_BTN_UP);
+    CHECK(strcmp(selected()->label, "All weapons") == 0);
+    press(MENU_BTN_CROSS);
+    frame(0);
+    CHECK(fake.all_weapons);
+    press(MENU_BTN_UP);
+    CHECK(strcmp(selected()->label, "Unlock all skills") == 0);
+    press(MENU_BTN_CROSS);
+    frame(0);
+    CHECK(fake.all_skills && fake.skill_lock_off);
+
+    fake.solo = false; /* leaving single-player undoes both */
+    frame(0);
+    CHECK(!fake.all_skills);
+    fake.solo = true;
+    frame(0);
+    CHECK(fake.all_skills && fake.all_weapons);
+
+    press(MENU_BTN_CROSS);
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_CROSS);
+    frame(0);
+    CHECK(!fake.all_skills && !fake.skill_lock_off && !fake.all_weapons);
+}
+
 int main(void)
 {
     test_open_and_suppression();
@@ -865,6 +903,7 @@ int main(void)
     test_time_of_day();
     test_teleport();
     test_movement();
+    test_unlocks();
     test_tree_is_well_formed();
     test_config_round_trip();
     test_text_output();

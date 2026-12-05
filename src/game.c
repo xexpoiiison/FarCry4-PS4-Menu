@@ -4,6 +4,9 @@
 #include <stddef.h>
 #include <string.h>
 
+#include <Common.h>
+#include <orbis/libkernel.h>
+
 /* Addresses are written as they appear in IDA (image base 0x400000). */
 #define IDA_BASE 0x400000ULL
 
@@ -194,6 +197,100 @@ bool game_set_unlimited_ammo(bool enabled)
 
     *(volatile uint32_t *)(settings + 0x38) = enabled ? 1 : 0;
     return true;
+}
+
+/* Other switches in the same developer cheat block. The offsets come from the
+ * block's own reflection table (registered at 0x1645A80), which also gives
+ * UnlimitedAmmo +0x38 and MercsGodMode +0x54, both confirmed by the code that
+ * reads them. */
+static bool set_cheat(uint32_t offset, bool enabled)
+{
+    uint8_t *settings = cheat_settings();
+    if (!settings || !game_is_solo_ready())
+        return false;
+
+    *(volatile uint32_t *)(settings + offset) = enabled ? 1 : 0;
+    return true;
+}
+
+bool game_set_unlimited_reliability(bool enabled) { return set_cheat(0x3C, enabled); }
+bool game_set_all_weapons(bool enabled)           { return set_cheat(0x40, enabled); }
+bool game_set_ignore_player(bool enabled)         { return set_cheat(0x44, enabled); }
+
+/* ---- Code patches -------------------------------------------------------- */
+
+#define FN_DEBUG_FALSE 0x1CBB930ULL /* shared "return 0", the retail answer to "unlock everything?" */
+#define PAGE_SIZE_CODE 0x4000ULL
+#define PROT_READ_EXEC 0x5
+#define PROT_ALL       0x7
+
+/* Calls to FN_DEBUG_FALSE in the skills screen. Each is `call rel32` followed by a
+ * test of al; the patch makes it `mov al, 1` so every skill reads as unlocked. */
+static const uint64_t k_skill_sites[] = { 0xFE4629ULL, 0xFE6BE6ULL, 0xFE8A06ULL, 0xFE9967ULL, 0xFE9A92ULL };
+static const uint8_t k_true_call[5] = { 0xB0, 0x01, 0x90, 0x90, 0x90 };
+
+static bool write_code(uint64_t ida_address, const uint8_t *bytes, size_t length)
+{
+    uint8_t *target = game_address(ida_address);
+    uint64_t start = (uint64_t)target & ~(PAGE_SIZE_CODE - 1);
+    uint64_t end = ((uint64_t)target + length + PAGE_SIZE_CODE - 1) & ~(PAGE_SIZE_CODE - 1);
+
+    if (sceKernelMprotect((void *)start, end - start, PROT_ALL) == 0) {
+        memcpy(target, bytes, length);
+        sceKernelMprotect((void *)start, end - start, PROT_READ_EXEC);
+    } else {
+        struct proc_rw request;
+        request.address = (uint64_t)target;
+        request.data = (void *)bytes;
+        request.length = length;
+        request.write_flags = 1;
+        if (sys_sdk_proc_rw(&request) != 0)
+            return false;
+    }
+    return memcmp(target, bytes, length) == 0;
+}
+
+static bool is_debug_call(uint64_t ida_address)
+{
+    const uint8_t *code = game_address(ida_address);
+    if (code[0] != 0xE8)
+        return false;
+    int32_t relative;
+    memcpy(&relative, code + 1, sizeof(relative));
+    return ida_address + 5 + (int64_t)relative == FN_DEBUG_FALSE;
+}
+
+static bool is_patched(uint64_t ida_address)
+{
+    return memcmp(game_address(ida_address), k_true_call, sizeof(k_true_call)) == 0;
+}
+
+bool game_set_unlock_all_skills(bool enabled)
+{
+    if (!g_base)
+        return false;
+
+    /* Every site must be either the original call or our patch before any is touched. */
+    for (size_t i = 0; i < sizeof(k_skill_sites) / sizeof(k_skill_sites[0]); i++) {
+        if (!is_debug_call(k_skill_sites[i]) && !is_patched(k_skill_sites[i]))
+            return false;
+    }
+
+    bool ok = true;
+    for (size_t i = 0; i < sizeof(k_skill_sites) / sizeof(k_skill_sites[0]); i++) {
+        uint64_t site = k_skill_sites[i];
+        uint8_t bytes[5];
+        if (enabled) {
+            memcpy(bytes, k_true_call, sizeof(bytes));
+        } else {
+            int32_t relative = (int32_t)(FN_DEBUG_FALSE - (site + 5));
+            bytes[0] = 0xE8;
+            memcpy(bytes + 1, &relative, sizeof(relative));
+        }
+        if (memcmp(game_address(site), bytes, sizeof(bytes)) != 0)
+            ok = write_code(site, bytes, sizeof(bytes)) && ok;
+    }
+    return ok;
 }
 
 static uint8_t *game_clock(void)

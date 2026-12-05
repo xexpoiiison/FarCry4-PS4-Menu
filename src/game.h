@@ -42,3 +42,11 @@ bool game_set_fall_damage(bool enabled);
 bool game_set_collision_immunity(bool enabled);
 bool game_set_ignore_skill_lock(bool enabled);/* skills without their prerequisites */
 bool game_set_weapon_slots(uint32_t count);   /* 1..4, changes the save */
+
+/* Developer cheat switches (single-player only). */
+bool game_set_unlimited_reliability(bool enabled); /* guns never jam */
+bool game_set_all_weapons(bool enabled);           /* the AllWeaponsUnlock cheat */
+bool game_set_ignore_player(bool enabled);         /* enemies do not react to you */
+
+/* Patches the skills screen so every skill reads as unlocked. Undone with false. */
+bool game_set_unlock_all_skills(bool enabled);

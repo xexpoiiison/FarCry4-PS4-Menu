@@ -38,6 +38,9 @@ static float s_fly_speed = 25.0f;
 static bool  s_no_fall_damage;
 static bool  s_collision_immune;
 static bool  s_skill_lock_off;
+static bool  s_all_weapons;
+static bool  s_reliability;
+static bool  s_ignore_player;
 static uint32_t s_pad;
 static float s_stick;
 static float s_last[3];
@@ -74,7 +77,8 @@ static char  s_draw_status[MENU_TEXT] = "Starting";
 
 /* What has been written to the game, so it can be undone once. */
 static bool s_god_applied, s_ammo_applied, s_speed_applied;
-static bool s_fall_applied, s_collision_applied, s_skill_lock_applied;
+static bool s_fall_applied, s_collision_applied, s_skill_lock_applied, s_skills_patched;
+static bool s_weapons_applied, s_reliability_applied, s_ignore_applied;
 static int  s_gravity_applied; /* index into k_gravity_values last written */
 static int  s_reapply_ticks;
 static int  s_autosave_ticks;
@@ -225,6 +229,10 @@ static MenuItem k_player_items[] = {
       .help = "Uses the game's own cheat levels. Off in co-op." },
     { .kind = ITEM_TOGGLE, .label = "Unlimited ammo", .key = "player.unlimited_ammo",
       .toggle = &s_unlimited_ammo },
+    { .kind = ITEM_TOGGLE, .label = "Guns never jam", .key = "player.reliability",
+      .toggle = &s_reliability },
+    { .kind = ITEM_TOGGLE, .label = "Enemies ignore you", .key = "player.ignore",
+      .toggle = &s_ignore_player, .help = "The game's own developer switch" },
     { .kind = ITEM_SUBMENU, .label = "Movement", .submenu = &k_movement,
       .help = "Speed, gravity and flying" },
     { .kind = ITEM_SUBMENU, .label = "Rewards", .submenu = &k_rewards,
@@ -384,9 +392,12 @@ static MenuItem k_unlocks_items[] = {
     { .kind = ITEM_ACTION, .label = "Four weapon slots", .hold_to_confirm = true,
       .on_activate = max_weapon_slots, .available = solo,
       .help = "Opens every weapon holster without crafting it" },
-    { .kind = ITEM_TOGGLE, .label = "Skills without prerequisites", .key = "unlocks.skill_lock",
+    { .kind = ITEM_TOGGLE, .label = "Unlock all skills", .key = "unlocks.skill_lock",
       .toggle = &s_skill_lock_off, .available = solo,
-      .help = "Lifts the story locks on skills. You still need skill points." },
+      .help = "Skips the story and tree locks. You still need skill points." },
+    { .kind = ITEM_TOGGLE, .label = "All weapons", .key = "unlocks.all_weapons",
+      .toggle = &s_all_weapons, .available = solo,
+      .help = "The game's own developer switch for owning every weapon" },
 };
 static Menu k_unlocks = { "Unlocks", k_unlocks_items, COUNT_OF(k_unlocks_items) };
 
@@ -531,7 +542,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.2" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.3" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -637,6 +648,15 @@ static void apply_movement(bool in_solo)
     s_have_last = true;
 }
 
+/* Writes a switch when it changes, and again every second while it is on. */
+static void apply_cheat(bool (*set)(bool), bool on, bool reapply, bool in_solo, bool *applied)
+{
+    if ((on && (reapply || !*applied)) || (!on && *applied)) {
+        if (set(on) || !in_solo)
+            *applied = on;
+    }
+}
+
 static void apply_persistent(void)
 {
     bool in_solo = solo();
@@ -692,6 +712,15 @@ static void apply_persistent(void)
         if (game_set_ignore_skill_lock(skill_lock_off) || !in_solo)
             s_skill_lock_applied = skill_lock_off;
     }
+
+    if ((in_solo && s_skill_lock_off) != s_skills_patched) {
+        if (game_set_unlock_all_skills(!s_skills_patched))
+            s_skills_patched = !s_skills_patched;
+    }
+
+    apply_cheat(game_set_all_weapons, in_solo && s_all_weapons, reapply, in_solo, &s_weapons_applied);
+    apply_cheat(game_set_unlimited_reliability, in_solo && s_reliability, reapply, in_solo, &s_reliability_applied);
+    apply_cheat(game_set_ignore_player, in_solo && s_ignore_player, reapply, in_solo, &s_ignore_applied);
 
     apply_movement(in_solo);
 

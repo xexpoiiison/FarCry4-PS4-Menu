@@ -78,3 +78,7 @@ bool game_set_fall_damage(bool enabled) { if (!fake.solo) return false; fake.fal
 bool game_set_collision_immunity(bool enabled) { if (!fake.solo) return false; fake.collision_immune = enabled; return true; }
 bool game_set_ignore_skill_lock(bool enabled) { if (!fake.solo) return false; fake.skill_lock_off = enabled; return true; }
 bool game_set_weapon_slots(uint32_t count) { if (!fake.solo) return false; fake.weapon_slots = count; return true; }
+bool game_set_unlimited_reliability(bool enabled) { if (!fake.solo) return false; fake.reliability = enabled; return true; }
+bool game_set_all_weapons(bool enabled) { if (!fake.solo) return false; fake.all_weapons = enabled; return true; }
+bool game_set_ignore_player(bool enabled) { if (!fake.solo) return false; fake.ignore_player = enabled; return true; }
+bool game_set_unlock_all_skills(bool enabled) { fake.all_skills = enabled; return true; }
