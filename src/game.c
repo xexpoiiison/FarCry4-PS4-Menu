@@ -702,13 +702,22 @@ int game_purchase_all_weapons(void)
     int bought = 0;
     for (uint32_t index = 0; index < SHOP_ITEM_INDICES; index++) {
         uint8_t *definition = ((GetShopItem_t)game_address(FN_SHOP_ITEM))(index);
-        if (!definition || *(int32_t *)(definition + 92) == -1)
+        if (!definition)
             continue;
-        uint8_t *entry = find_entry(component, *(int32_t *)(definition + 92));
-        if (entry && buy_entry(component, entry))
+        /* Items that hand out an unlock (signature weapons and the like) get it. */
+        int32_t unlock_id = *(int32_t *)(definition + 92);
+        if (unlock_id != -1) {
+            uint8_t *entry = find_entry(component, unlock_id);
+            if (entry)
+                buy_entry(component, entry);
+        }
+        /* Then the item is marked bought, exactly as the shop's buy button does
+         * (state 2, not forced: the game itself skips things that cannot be owned,
+         * like ammo). This state is what the save keeps. */
+        int32_t before = *(volatile int32_t *)(definition + 292);
+        ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 2, 0);
+        if (before != 2 && *(volatile int32_t *)(definition + 292) == 2)
             bought++;
-        /* What the shop does after a sale: the item now reads as owned. */
-        ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 2, 1);
     }
     return bought;
 }
