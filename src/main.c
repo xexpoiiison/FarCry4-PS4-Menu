@@ -37,7 +37,7 @@
 attr_public const char *g_pluginName = "fc4_menu";
 attr_public const char *g_pluginDesc = "Far Cry 4 1.08 single-player menu";
 attr_public const char *g_pluginAuth = "XeX Poiiison";
-attr_public uint32_t g_pluginVersion = 0x00000096; /* 0.9.6 */
+attr_public uint32_t g_pluginVersion = 0x00000097; /* 0.9.7 */
 
 typedef int32_t (*PadReadState_t)(int32_t handle, OrbisPadData *data);
 

@@ -14,6 +14,11 @@
 #define FREEZE_INTERVAL_TICKS 60
 #define TELEPORT_SLOTS 5
 #define REAPPLY_TICKS 60
+/* Nothing touches the game until single-player has been up this long: writing
+ * during the loading screen crashes it. About 10 seconds. */
+#ifndef SOLO_SETTLE_TICKS
+#define SOLO_SETTLE_TICKS 600
+#endif
 #define MOVE_MIN_STEP 0.002f  /* metres per sample */
 #define MOVE_MAX_STEP 0.20f   /* a sprint is about 0.12 */
 #define STICK_DEADZONE 0.25f
@@ -42,9 +47,9 @@ static bool  s_fly;
 static float s_fly_speed = 25.0f;
 static bool  s_no_fall_damage;
 static bool  s_collision_immune;
-static bool  s_skill_lock_off = true; /* always on, as in 0.9.4: saves made with it expect it */
-static bool  s_free_crafting = true;
-static bool  s_all_weapons = true;  /* same */
+static bool  s_skill_lock_off; /* turned on by the unlock buttons */
+static bool  s_free_crafting; /* only on when pressed; never saved */
+static bool  s_all_weapons;
 static bool  s_reliability;
 static bool  s_ignore_player;
 static uint32_t s_pad;
@@ -126,9 +131,11 @@ static const char *result(bool ok, const char *done)
     return s_message;
 }
 
+static int s_solo_ticks;
+
 static bool solo(void)
 {
-    return game_is_solo_ready();
+    return game_is_solo_ready() && s_solo_ticks >= SOLO_SETTLE_TICKS;
 }
 
 static bool slot_has_position(void)
@@ -449,8 +456,8 @@ static MenuItem k_unlocks_items[] = {
     { .kind = ITEM_ACTION, .label = "Four weapon slots", .hold_to_confirm = true,
       .on_activate = max_weapon_slots, .available = solo,
       .help = "Opens every weapon holster without crafting it" },
-    { .kind = ITEM_TOGGLE, .label = "Free crafting", .key = "unlocks.free_crafting",
-      .toggle = &s_free_crafting, .toggle_default = true, .available = solo,
+    { .kind = ITEM_TOGGLE, .label = "Free crafting",
+      .toggle = &s_free_crafting, .available = solo,
       .help = "Craft any pouch, holster or syringe with no skins or plants" },
 };
 static Menu k_unlocks = { "Unlocks", k_unlocks_items, COUNT_OF(k_unlocks_items) };
@@ -637,7 +644,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.6" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.7" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -679,8 +686,10 @@ const char *features_next_layer(MenuState *state, int layers)
 void features_init(MenuState *state, const char *config_path)
 {
     s_state = state;
-    s_skill_lock_off = true;
-    s_all_weapons = true;
+    s_skill_lock_off = false;
+    s_all_weapons = false;
+    s_free_crafting = false;
+    s_solo_ticks = 0;
     s_config_path[0] = '\0';
     s_config_path_count = 0;
     s_notice[0] = '\0';
@@ -778,6 +787,10 @@ static void apply_cheat(bool (*set)(bool), bool on, bool reapply, bool in_solo, 
 
 static void apply_persistent(void)
 {
+    if (!game_is_solo_ready())
+        s_solo_ticks = 0;
+    else if (s_solo_ticks < SOLO_SETTLE_TICKS)
+        s_solo_ticks++;
     bool in_solo = solo();
 
     int god = in_solo ? s_god_mode : 0;

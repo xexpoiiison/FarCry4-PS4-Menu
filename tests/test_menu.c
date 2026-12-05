@@ -866,8 +866,8 @@ static void test_unlocks(void)
     start();
     for (int i = 0; i < 60; i++) /* within a second */
         frame(0);
-    /* Free crafting and the 0.9.4 skill and weapon cheats are on from the start. */
-    CHECK(fake.free_crafting && fake.all_weapons && fake.all_skills && fake.skill_lock_off);
+    /* Nothing is applied until a button is pressed. */
+    CHECK(!fake.free_crafting && !fake.all_weapons && !fake.all_skills && !fake.skill_lock_off);
 
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
@@ -908,6 +908,19 @@ static void test_unlocks(void)
     hold(MENU_BTN_CROSS, MENU_CONFIRM_FRAMES);
     frame(0);
     CHECK(fake.upgrades_bought == 1);
+    fake.solo = true;
+    frame(0);
+
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
+    CHECK(strcmp(selected()->label, "Free crafting") == 0);
+    press(MENU_BTN_CROSS);
+    frame(0);
+    CHECK(fake.free_crafting);
+    fake.solo = false; /* the patch comes out outside single-player */
+    frame(0);
     CHECK(!fake.free_crafting);
     fake.solo = true;
     frame(0);
@@ -932,7 +945,7 @@ static void test_settings_file(void)
     press(MENU_BTN_DOWN);
     press(MENU_BTN_CROSS); /* Unlocks */
     press(MENU_BTN_UP);
-    press(MENU_BTN_CROSS); /* Free crafting off */
+    press(MENU_BTN_CROSS); /* Free crafting on */
     press(OPEN);           /* closing saves at once */
     CHECK(!g_state.open);
 
@@ -942,7 +955,7 @@ static void test_settings_file(void)
     notice = features_take_notice();
     CHECK(notice && strncmp(notice, "Settings loaded", 15) == 0);
     frame(0);
-    CHECK(!fake.free_crafting);
+    CHECK(!fake.free_crafting); /* not saved: it only comes on when pressed */
     remove(path);
 
     menu_reset_defaults(features_root());
