@@ -50,6 +50,7 @@
 #define FN_PLAYER_STATE          0x0FA72E0ULL /* () -> player state component; +8 entity handle */
 #define FN_MAP_COMPONENT_TYPE    0x208F900ULL /* registers the map component type below */
 #define PTR_MAP_COMPONENT        0x379C528ULL
+#define FN_GIVE_KARMA            0x10DA430ULL /* (progression *, amount, force, popup) */
 #define PTR_CATEGORY_SYRINGE_A   0x371E1C8ULL /* shop categories bought as stock, not owned: */
 #define PTR_CATEGORY_SYRINGE_B   0x371E1F4ULL
 #define PTR_CATEGORY_STOCK_A     0x371E1CCULL
@@ -98,6 +99,7 @@ typedef void (*ActivateItem_t)(uint8_t *item);
 typedef uint32_t (*ShopItemKind_t)(void *unused, uint32_t index);
 typedef uint8_t *(*ItemCategory_t)(uint32_t category);
 typedef uint8_t *(*PlayerState_t)(void);
+typedef void (*GiveKarma_t)(uint8_t *progression, int32_t amount, bool force, bool popup);
 
 typedef struct {
     uint64_t address;
@@ -143,6 +145,7 @@ static const Signature k_signatures[] = {
     { FN_PLAYER_STATE,         "554889e541574156534883ec184c8b3d9c906c02498b07488945e0488d052eb9" },
     { FN_MAP_COMPONENT_TYPE,   "554889e5415741564154534883ec104c8b357a0a5e01498b06488945d84c8d3d" },
     { FN_SHOP_ITEM_KIND,        "554889e5415741564154534883ec40488b051aa56602488b00488945d889f7e8" },
+    { FN_GIVE_KARMA,            "554889e54157415641554154534881ec880000004189cc4189d64189f74889fb" },
     { FN_ACTIVATE_ITEM,         "554889e54157415641554154534881ec480100004989ff488b05127aef01488b" },
 };
 
@@ -797,7 +800,8 @@ static bool is_map(uint8_t *maps, uint32_t key)
     return false;
 }
 
-/* Buys every one-time shop item of one sort: maps, or everything else. */
+/* Buys every one-time shop item of one sort: maps, or everything else. A map is
+ * anything the map component lists, or kind 7 (the shop's map path). */
 static int buy_items(bool want_maps)
 {
     uint8_t *component = shop_component();
@@ -808,22 +812,23 @@ static int buy_items(bool want_maps)
     int bought = 0;
     for (uint32_t index = 0; index < SHOP_ITEM_INDICES; index++) {
         uint8_t *definition = ((GetShopItem_t)game_address(FN_SHOP_ITEM))(index);
-        if (!definition || !is_one_time_item(definition, item_kind(definition, index)))
+        if (!definition)
             continue;
-        if (is_map(maps, *(uint16_t *)(definition + 20)) != want_maps)
+        uint32_t kind = item_kind(definition, index);
+        if (kind == KIND_UNKNOWN)
+            continue;
+        bool map = kind == 7 || is_map(maps, *(uint16_t *)(definition + 20));
+        if (map != want_maps)
+            continue;
+        if (map ? *(definition + 224) != 0 : !is_one_time_item(definition, kind))
             continue;
         if (*(volatile int32_t *)(definition + 292) >= 2)
             continue;
-        /* Only the saved "bought" state is written, like the weapons button. Handing
-         * out the item's unlock through the purchase path ran game listeners from the
-         * controller thread and crashed. */
+        /* Only the saved "bought" state is written, like the weapons button. */
         ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 2, 1);
         if (*(volatile int32_t *)(definition + 292) == 2)
             bought++;
     }
-    /* The shop then recounts bought maps (0xBF5CB0), which sets a stat whose
-     * listeners (trophies, HUD) crash when run from the controller thread. The
-     * count is rebuilt from the saved states on the next load. */
     return bought;
 }
 
@@ -967,6 +972,67 @@ int game_max_all_upgrades(void)
     if (--*(volatile int32_t *)(handle + 8) == 0)
         ((ReleaseHandle_t)game_address(FN_RELEASE_HANDLE))(handle);
     return upgraded;
+}
+
+/* ---- Max out ---------------------------------------------------------------
+ * The progression component is the purchase component: +48 its data (+152 XP
+ * thresholds, +160 XP level count, +168 karma thresholds, +176 karma level count;
+ * both cumulative), +96 XP level, +100 total XP, +120 karma level, +124 total karma. */
+
+#define MONEY_FILL 10000000u /* more than any wallet; the game caps it at the wallet */
+
+int game_max_money(void)
+{
+    return game_add_money(MONEY_FILL) ? 1 : -1;
+}
+
+/* What is still missing to reach the last threshold of a level table. */
+static uint32_t missing_to_top(uint8_t *component, size_t table, size_t count, size_t total)
+{
+    uint8_t *data = read_pointer(component + 48);
+    if (!data)
+        return 0;
+    uint32_t *thresholds = (uint32_t *)read_pointer(data + table);
+    uint32_t levels = *(uint32_t *)(data + count);
+    if (!thresholds || levels == 0 || levels > 1000)
+        return 0;
+    uint32_t top = thresholds[levels - 1];
+    uint32_t have = *(volatile uint32_t *)(component + total);
+    return have < top ? top - have : 0;
+}
+
+int game_max_xp_level(void)
+{
+    uint8_t *component = shop_component();
+    if (!component)
+        return -1;
+    uint32_t before = *(volatile uint32_t *)(component + 96);
+    uint32_t missing = missing_to_top(component, 152, 160, 100);
+    if (missing && !game_add_xp(missing))
+        return -1;
+    return (int)(*(volatile uint32_t *)(component + 96) - before);
+}
+
+int game_max_karma(void)
+{
+    uint8_t *component = shop_component();
+    if (!component)
+        return -1;
+    uint32_t before = *(volatile uint32_t *)(component + 120);
+    uint32_t missing = missing_to_top(component, 168, 176, 124);
+    if (missing)
+        ((GiveKarma_t)game_address(FN_GIVE_KARMA))(component, (int32_t)missing, true, false);
+    return (int)(*(volatile uint32_t *)(component + 120) - before);
+}
+
+int game_max_everything(void)
+{
+    int xp = game_max_xp_level();
+    if (xp < 0)
+        return -1;
+    int karma = game_max_karma();
+    game_max_money();
+    return xp + (karma > 0 ? karma : 0);
 }
 
 int game_unlock_everything(void)

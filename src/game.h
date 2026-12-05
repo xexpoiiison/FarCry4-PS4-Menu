@@ -61,4 +61,10 @@ int game_buy_all_maps(void);           /* every shop map bought (revealed) */
 int game_buy_all_items(void);          /* every other one-time shop item; no syringes or ammo */
 int game_max_all_upgrades(void);       /* every crafted upgrade at its top level */
 int game_buy_whole_catalog(void);      /* everything the purchase catalog holds */
-int game_unlock_everything(void);      /* all of the above plus safe houses and the shop */
+int game_unlock_everything(void);
+
+/* Max out (saved with the game). Levels gained, or -1 outside single-player. */
+int game_max_money(void);              /* fills the wallet to its limit, at once; 1 or -1 */
+int game_max_xp_level(void);           /* XP to the top level, every level-up given */
+int game_max_karma(void);              /* karma to the top karma level */
+int game_max_everything(void);         /* XP, karma and money */      /* all of the above plus safe houses and the shop */

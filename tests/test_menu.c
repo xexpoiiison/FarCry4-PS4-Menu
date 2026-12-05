@@ -163,8 +163,26 @@ static void test_slider_and_action(void)
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
-    press(MENU_BTN_CROSS); /* Rewards, cursor on Money amount */
+    press(MENU_BTN_CROSS); /* Rewards, cursor on Max Everything */
+    CHECK(strcmp(selected()->label, "Max Everything") == 0);
 
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_CROSS); /* Max Money: no hold needed */
+    CHECK(fake.money_maxed == 1);
+    CHECK(strcmp(g_state.status, "Wallet filled to the max") == 0);
+
+    press(MENU_BTN_DOWN);
+    hold(MENU_BTN_CROSS, 120); /* Max Level (XP) */
+    frame(0);
+    CHECK(fake.xp_maxed == 1);
+    CHECK(strcmp(g_state.status, "XP: 30 levels up. Save the game.") == 0);
+
+    press(MENU_BTN_DOWN);
+    hold(MENU_BTN_CROSS, 120); /* Max Karma */
+    frame(0);
+    CHECK(fake.karma_maxed == 1);
+
+    press(MENU_BTN_DOWN); /* Money amount */
     char value[MENU_TEXT];
     value_of_selected(value, sizeof(value));
     CHECK(strcmp(value, "$10000") == 0);

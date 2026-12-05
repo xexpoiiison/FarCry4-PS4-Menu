@@ -189,7 +189,53 @@ static const char *give_armor(const MenuItem *item)
     return result(game_add_armor((int32_t)s_armor), "Armor sent");
 }
 
+static const char *level_report(int levels, const char *what)
+{
+    if (levels < 0)
+        return result(false, "");
+    if (levels == 0)
+        snprintf(s_message, sizeof(s_message), "%s: already at the top level", what);
+    else
+        snprintf(s_message, sizeof(s_message), "%s: %d levels up. Save the game.", what, levels);
+    return s_message;
+}
+
+static const char *max_money(const MenuItem *item)
+{
+    (void)item;
+    return result(game_max_money() > 0, "Wallet filled to the max");
+}
+
+static const char *max_xp(const MenuItem *item)
+{
+    (void)item;
+    return level_report(game_max_xp_level(), "XP");
+}
+
+static const char *max_karma(const MenuItem *item)
+{
+    (void)item;
+    return level_report(game_max_karma(), "Karma");
+}
+
+static const char *max_everything(const MenuItem *item)
+{
+    (void)item;
+    return level_report(game_max_everything(), "XP, karma and money");
+}
+
 static MenuItem k_rewards_items[] = {
+    { .kind = ITEM_ACTION, .label = "Max Everything", .hold_to_confirm = true,
+      .on_activate = max_everything, .available = solo,
+      .help = "Top XP level, top karma level and a full wallet" },
+    { .kind = ITEM_ACTION, .label = "Max Money", .on_activate = max_money, .available = solo,
+      .help = "Fills the wallet to its limit right away. Bigger wallets: Unlock Craftables" },
+    { .kind = ITEM_ACTION, .label = "Max Level (XP)", .hold_to_confirm = true,
+      .on_activate = max_xp, .available = solo,
+      .help = "Gives the XP for every level up to the last one, skill points included" },
+    { .kind = ITEM_ACTION, .label = "Max Karma", .hold_to_confirm = true,
+      .on_activate = max_karma, .available = solo,
+      .help = "Karma up to the top karma level" },
     { .kind = ITEM_SLIDER, .label = "Money amount", .key = "rewards.money", .value = &s_money,
       .min = 100, .max = 100000, .step = 100, .value_default = 10000, .format = "$%.0f",
       .help = "Hold Left/Right to change faster. The wallet limit still applies." },
@@ -629,7 +675,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 1.0.9" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 1.1.0" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },

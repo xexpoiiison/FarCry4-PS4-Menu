@@ -22,6 +22,7 @@ typedef struct {
     int gravity_writes;
     bool reliability, all_weapons, ignore_player, all_skills, free_crafting;
     int skills_bought, weapons_bought, upgrades_bought, everything, maps_bought, items_bought;
+    int money_maxed, xp_maxed, karma_maxed, everything_maxed;
 } FakeGame;
 
 extern FakeGame fake;

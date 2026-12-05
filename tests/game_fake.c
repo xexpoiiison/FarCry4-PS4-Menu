@@ -87,6 +87,10 @@ int game_unlock_all_skills_now(void) { if (!fake.solo) return -1; return ++fake.
 int game_purchase_all_weapons(void) { if (!fake.solo) return -1; fake.weapons_bought++; return 12; }
 int game_buy_all_maps(void) { if (!fake.solo) return -1; fake.maps_bought++; return 24; }
 int game_buy_all_items(void) { if (!fake.solo) return -1; fake.items_bought++; return 9; }
+int game_max_money(void) { if (!fake.solo) return -1; fake.money_maxed++; return 1; }
+int game_max_xp_level(void) { if (!fake.solo) return -1; fake.xp_maxed++; return 30; }
+int game_max_karma(void) { if (!fake.solo) return -1; fake.karma_maxed++; return 6; }
+int game_max_everything(void) { if (!fake.solo) return -1; fake.everything_maxed++; return 36; }
 int game_max_all_upgrades(void) { if (!fake.solo) return -1; fake.upgrades_bought++; return 7; }
 int game_buy_whole_catalog(void) { return fake.solo ? 0 : -1; }
 int game_unlock_everything(void) { if (!fake.solo) return -1; fake.everything++; fake.safe_houses++; fake.shop++; return 59; }
