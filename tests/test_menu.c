@@ -927,48 +927,6 @@ static void test_unlocks(void)
     CHECK(fake.free_crafting);
 }
 
-static void test_settings_file(void)
-{
-    const char *path = "fc4_test_settings.ini";
-    remove(path);
-    fake_reset();
-    menu_reset_defaults(features_root());
-    /* The first path cannot be written; the second is used instead. */
-    features_init(&g_state, "no_such_dir/x/settings.ini;fc4_test_settings.ini");
-    const char *notice = features_take_notice();
-    CHECK(notice && strcmp(notice, "No saved settings") == 0);
-    CHECK(features_take_notice() == NULL);
-
-    press(OPEN);
-    press(MENU_BTN_DOWN);
-    press(MENU_BTN_DOWN);
-    press(MENU_BTN_DOWN);
-    press(MENU_BTN_CROSS); /* Unlocks */
-    press(MENU_BTN_UP);
-    press(MENU_BTN_CROSS); /* Free crafting on */
-    press(MENU_BTN_CIRCLE);
-    press(MENU_BTN_DOWN);
-    press(MENU_BTN_CROSS); /* Settings */
-    for (int i = 0; i < 4; i++)
-        press(MENU_BTN_DOWN);
-    CHECK(strcmp(selected()->label, "Save settings now") == 0);
-    press(MENU_BTN_CROSS);
-    press(OPEN);
-    CHECK(!g_state.open);
-
-    /* A restart reads it back. */
-    menu_reset_defaults(features_root());
-    features_init(&g_state, "no_such_dir/x/settings.ini;fc4_test_settings.ini");
-    notice = features_take_notice();
-    CHECK(notice && strncmp(notice, "Settings loaded", 15) == 0);
-    frame(0);
-    CHECK(!fake.free_crafting); /* not saved: it only comes on when pressed */
-    remove(path);
-
-    menu_reset_defaults(features_root());
-    features_init(&g_state, NULL);
-}
-
 int main(void)
 {
     test_open_and_suppression();
@@ -980,7 +938,6 @@ int main(void)
     test_teleport();
     test_movement();
     test_unlocks();
-    test_settings_file();
     test_tree_is_well_formed();
     test_config_round_trip();
     test_text_output();

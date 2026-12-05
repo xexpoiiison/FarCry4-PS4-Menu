@@ -519,28 +519,6 @@ static void autosave(void)
     s_save_failed = !ok;
 }
 
-static const char *save_now(const MenuItem *item)
-{
-    (void)item;
-    int count = save_settings();
-    if (count < 0)
-        snprintf(s_message, sizeof(s_message), "Could not write settings");
-    else
-        snprintf(s_message, sizeof(s_message), "Saved %d settings", count);
-    return s_message;
-}
-
-static const char *load_now(const MenuItem *item)
-{
-    (void)item;
-    int count = load_settings();
-    if (count < 0)
-        snprintf(s_message, sizeof(s_message), "No saved settings yet");
-    else
-        snprintf(s_message, sizeof(s_message), "Loaded %d settings", count);
-    return s_message;
-}
-
 static const char *reset_all(const MenuItem *item)
 {
     (void)item;
@@ -627,10 +605,6 @@ static MenuItem k_settings_items[] = {
     { .kind = ITEM_SUBMENU, .label = "Appearance", .submenu = &k_theme },
     { .kind = ITEM_SUBMENU, .label = "Display", .submenu = &k_display },
     { .kind = ITEM_SUBMENU, .label = "Controls", .submenu = &k_controls },
-    { .kind = ITEM_TOGGLE, .label = "Save settings automatically", .key = "settings.autosave",
-      .toggle = &s_autosave, .toggle_default = true },
-    { .kind = ITEM_ACTION, .label = "Save settings now", .on_activate = save_now },
-    { .kind = ITEM_ACTION, .label = "Load saved settings", .on_activate = load_now },
     { .kind = ITEM_ACTION, .label = "Reset everything", .hold_to_confirm = true, .on_activate = reset_all },
 };
 static Menu k_settings = { "Settings", k_settings_items, COUNT_OF(k_settings_items) };
@@ -644,7 +618,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.8" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.9" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },

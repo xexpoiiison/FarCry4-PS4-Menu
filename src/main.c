@@ -15,10 +15,7 @@
 #define attr_public __attribute__((visibility("default")))
 #define attr_module_hidden __attribute__((weak)) __attribute__((visibility("hidden")))
 
-#define CONFIG_DIR  "/data/GoldHEN/fc4_menu"
 /* Tried in order; the first that can be read (or, failing that, written) is used. */
-/* New names in 0.9.8: settings saved by 0.9.4-0.9.7 are left behind on purpose. */
-#define CONFIG_PATHS CONFIG_DIR "/settings_v2.ini;/data/fc4_menu_settings_v2.ini"
 #define STICK_CENTER 0x80
 
 /*
@@ -38,7 +35,7 @@
 attr_public const char *g_pluginName = "fc4_menu";
 attr_public const char *g_pluginDesc = "Far Cry 4 1.08 single-player menu";
 attr_public const char *g_pluginAuth = "XeX Poiiison";
-attr_public uint32_t g_pluginVersion = 0x00000098; /* 0.9.8 */
+attr_public uint32_t g_pluginVersion = 0x00000099; /* 0.9.9 */
 
 typedef int32_t (*PadReadState_t)(int32_t handle, OrbisPadData *data);
 
@@ -198,8 +195,7 @@ int32_t attr_public plugin_load(int32_t argc, const char *argv[])
         return 0;
     }
 
-    sceKernelMkdir(CONFIG_DIR, 0777);
-    features_init(&g_menu, CONFIG_PATHS);
+    features_init(&g_menu, NULL); /* no settings file: everything starts off */
 
     g_base = info.base_address;
     g_stop_start = 0;
