@@ -57,6 +57,8 @@ bool game_set_free_crafting(bool enabled);
  * Each returns how many things it bought or levelled, or -1 outside single-player. */
 int game_unlock_all_skills_now(void);  /* every skill, free */
 int game_purchase_all_weapons(void);   /* every shop weapon, unlocked and owned */
+int game_buy_all_maps(void);           /* every shop map bought (revealed) */
+int game_buy_all_items(void);          /* every other one-time shop item; no syringes or ammo */
 int game_max_all_upgrades(void);       /* every crafted upgrade at its top level */
 int game_buy_whole_catalog(void);      /* everything the purchase catalog holds */
 int game_unlock_everything(void);      /* all of the above plus safe houses and the shop */

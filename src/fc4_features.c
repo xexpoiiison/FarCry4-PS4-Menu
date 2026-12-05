@@ -416,6 +416,18 @@ static const char *unlock_weapons(const MenuItem *item)
     return unlock_report(game_purchase_all_weapons(), "Weapons");
 }
 
+static const char *buy_maps(const MenuItem *item)
+{
+    (void)item;
+    return unlock_report(game_buy_all_maps(), "Maps");
+}
+
+static const char *buy_items(const MenuItem *item)
+{
+    (void)item;
+    return unlock_report(game_buy_all_items(), "Items");
+}
+
 static const char *unlock_craftables(const MenuItem *item)
 {
     (void)item;
@@ -434,13 +446,19 @@ static MenuItem k_unlocks_items[] = {
     { .kind = ITEM_INFO, .label = "These change your save. Back it up first." },
     { .kind = ITEM_ACTION, .label = "Unlock Everything", .hold_to_confirm = true,
       .on_activate = unlock_everything, .available = solo,
-      .help = "Skills, weapons, shop items, upgrades and safe houses in one go" },
+      .help = "Skills, weapons, maps, items, upgrades and safe houses in one go" },
     { .kind = ITEM_ACTION, .label = "Unlock Skills", .hold_to_confirm = true,
       .on_activate = unlock_skills, .available = solo,
       .help = "Learns every skill for free" },
     { .kind = ITEM_ACTION, .label = "Unlock & Purchase Weapons", .hold_to_confirm = true,
       .on_activate = unlock_weapons, .available = solo,
       .help = "Buys every weapon, attachment and paint; other shop items stay buyable" },
+    { .kind = ITEM_ACTION, .label = "Buy All Maps", .hold_to_confirm = true,
+      .on_activate = buy_maps, .available = solo,
+      .help = "Buys every map in the shop for free, so the map is revealed" },
+    { .kind = ITEM_ACTION, .label = "Buy All Items", .hold_to_confirm = true,
+      .on_activate = buy_items, .available = solo,
+      .help = "Every other one-time shop item. Leaves syringes and ammo alone" },
     { .kind = ITEM_ACTION, .label = "Unlock Craftables", .hold_to_confirm = true,
       .on_activate = unlock_craftables, .available = solo,
       .help = "Every pouch, holster and wallet at its top level" },
@@ -611,7 +629,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 1.0.3" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 1.0.4" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },

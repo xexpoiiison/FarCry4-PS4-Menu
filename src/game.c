@@ -46,6 +46,17 @@
 #define FN_LEVEL_UP_ITEM         0x17798E0ULL /* (item *, step, threshold, max level) */
 #define FN_ACTIVATE_ITEM         0x1778960ULL
 #define FN_SHOP_ITEM_KIND        0x1005E60ULL /* (unused, index): which buy path the shop uses */
+#define FN_ITEM_CATEGORY         0x18D7810ULL /* (u8 category) -> category object, +16 its name hash */
+#define FN_PLAYER_STATE          0x0FA72E0ULL /* () -> player state component; +8 entity handle */
+#define FN_MAP_COMPONENT_TYPE    0x208F900ULL /* registers the map component type below */
+#define FN_UPDATE_MAP_STAT       0x0BF5CB0ULL /* (map component): recounts bought maps */
+#define PTR_MAP_COMPONENT        0x379C528ULL
+#define PTR_ITEM_REFRESHER       0x371AAD8ULL /* object refreshed when certain unlocks are bought */
+#define PTR_CATEGORY_SYRINGE_A   0x371E1C8ULL /* shop categories bought as stock, not owned: */
+#define PTR_CATEGORY_SYRINGE_B   0x371E1F4ULL
+#define PTR_CATEGORY_STOCK_A     0x371E1CCULL
+#define PTR_CATEGORY_STOCK_B     0x371E1F8ULL
+#define PTR_GAME_FLAGS           0x36C2C30ULL /* +96: the game's singletons are up */
 #define PTR_POSSESSION_ROOT      (0x375EA88ULL + 0x10) /* saved shop states: tree root */
 #define PTR_ENTITY_WORLD         0x36F43F0ULL
 #define PTR_PLAYER_COMPONENT     (0x3799B70ULL + 0x1C)
@@ -88,6 +99,10 @@ typedef uint8_t *(*FindInventoryItem_t)(uint8_t *inventory, uint64_t *id);
 typedef void (*LevelUpItem_t)(uint8_t *item, int32_t step, uint32_t threshold, uint32_t max_level);
 typedef void (*ActivateItem_t)(uint8_t *item);
 typedef uint32_t (*ShopItemKind_t)(void *unused, uint32_t index);
+typedef uint8_t *(*ItemCategory_t)(uint32_t category);
+typedef uint8_t *(*PlayerState_t)(void);
+typedef void (*UpdateMapStat_t)(uint8_t *map_component);
+typedef void (*Refresh_t)(uint8_t *object);
 
 typedef struct {
     uint64_t address;
@@ -129,6 +144,10 @@ static const Signature k_signatures[] = {
     { FN_FREE_LIST,             "554889e5534883ec38488b1d40115d01488b03488945f048897dc848897dd048" },
     { FN_FIND_INVENTORY_ITEM,   "554889e5415741564154534883ec204989fe4c8b3d974af501498b07488945d8" },
     { FN_LEVEL_UP_ITEM,         "554889e54157415641554154534881ec9800000089cb4189d74189f44989fe48" },
+    { FN_ITEM_CATEGORY,        "554889e541574156534883ec184c8b3d6c8bd901498b07488945e0488d0566aa" },
+    { FN_PLAYER_STATE,         "554889e541574156534883ec184c8b3d9c906c02498b07488945e0488d052eb9" },
+    { FN_MAP_COMPONENT_TYPE,   "554889e5415741564154534883ec104c8b357a0a5e01498b06488945d84c8d3d" },
+    { FN_UPDATE_MAP_STAT,      "554889e5415741564155415453504989ffe82a439e004889c3488d05d073b102" },
     { FN_SHOP_ITEM_KIND,        "554889e5415741564154534883ec40488b051aa56602488b00488945d889f7e8" },
     { FN_ACTIVATE_ITEM,         "554889e54157415641554154534881ec480100004989ff488b05127aef01488b" },
 };
@@ -697,13 +716,38 @@ static int shop_unlock_ids(int32_t *ids, int capacity)
     return count;
 }
 
-/* The shop's buy path by kind: 0 weapons, 1 and 6 attachments and paints all end
- * in the saved "bought" state. The rest (syringes, ammo, maps, other items) do
- * something when bought - add a syringe, reveal a map - so marking them bought
- * without that only stops the shop selling them. */
+/* The shop's buy path by kind: 0 weapons, 1 and 6 attachments and paints - buying
+ * one just sets the saved "bought" state. */
 static bool kind_is_owned_outright(uint32_t kind)
 {
     return kind == 0 || kind == 1 || kind == 6;
+}
+
+static uint32_t item_kind(uint32_t index)
+{
+    return ((ShopItemKind_t)game_address(FN_SHOP_ITEM_KIND))(NULL, index);
+}
+
+/* Kinds 2, 3 and 5 go through the shop's general item purchase: it hands out the
+ * item's unlock and marks it bought (maps included - a bought map is a revealed
+ * map). Syringes and other stock-type items take the same path but are bought as
+ * stock and never owned; those, ammo (kind 4) and kind 7 are left alone. */
+static bool is_one_time_item(uint8_t *definition, uint32_t kind)
+{
+    if (kind != 2 && kind != 3 && kind != 5)
+        return false;
+    if (*(definition + 224))
+        return false;
+    uint8_t *category = ((ItemCategory_t)game_address(FN_ITEM_CATEGORY))(*(definition + 25));
+    if (category) {
+        uint32_t name = *(uint32_t *)(category + 16);
+        if (name == *(uint32_t *)game_address(PTR_CATEGORY_SYRINGE_A) ||
+            name == *(uint32_t *)game_address(PTR_CATEGORY_SYRINGE_B) ||
+            name == *(uint32_t *)game_address(PTR_CATEGORY_STOCK_A) ||
+            name == *(uint32_t *)game_address(PTR_CATEGORY_STOCK_B))
+            return false;
+    }
+    return true;
 }
 
 /* Puts an item back to plain "unlocked" (state 1), in the item and in the saved
@@ -726,6 +770,79 @@ static void lower_to_unlocked(uint8_t *definition)
         *(volatile int32_t *)(found + 32) = 1;
 }
 
+/* Hands out the unlock a shop item carries, like the shop does after a sale. */
+static void give_item_unlock(uint8_t *component, uint8_t *definition)
+{
+    int32_t unlock_id = *(int32_t *)(definition + 92);
+    if (unlock_id == -1)
+        return;
+    uint8_t *entry = find_entry(component, unlock_id);
+    if (entry)
+        buy_entry(component, entry);
+    /* Three unlocks make the game refresh an item object (0x10028B0 does this). */
+    if (unlock_id == 628214513 || unlock_id == -2009335387 || unlock_id == -1733234113) {
+        uint8_t *flags = read_pointer(game_address(PTR_GAME_FLAGS));
+        uint8_t *object = flags && flags[96] ? read_pointer(game_address(PTR_ITEM_REFRESHER)) : NULL;
+        if (object)
+            ((Refresh_t)read_pointer(read_pointer(object) + 344))(object);
+    }
+}
+
+/* The player's map component: lists the shop indices that are maps. */
+static uint8_t *map_component(void)
+{
+    uint8_t *state = ((PlayerState_t)game_address(FN_PLAYER_STATE))();
+    uint8_t *handle = state ? read_pointer(state + 8) : NULL;
+    uint8_t *entity = handle ? read_pointer(handle + 16) : NULL;
+    if (!entity)
+        return NULL;
+    ((RegisterType_t)game_address(FN_MAP_COMPONENT_TYPE))();
+    return ((GetComponent_t)game_address(FN_GET_COMPONENT))(entity, game_address(PTR_MAP_COMPONENT));
+}
+
+static bool is_map(uint8_t *maps, uint32_t index)
+{
+    for (int list = 0; maps && list < 2; list++) {
+        uint32_t *ids = (uint32_t *)read_pointer(maps + 64 + 16 * list);
+        uint32_t count = *(uint32_t *)(maps + 72 + 16 * list);
+        for (uint32_t i = 0; ids && i < count; i++) {
+            if (ids[i] == index)
+                return true;
+        }
+    }
+    return false;
+}
+
+/* Buys every one-time shop item of one sort: maps, or everything else. */
+static int buy_items(bool want_maps)
+{
+    uint8_t *component = shop_component();
+    if (!component)
+        return -1;
+    uint8_t *maps = map_component();
+
+    int bought = 0;
+    for (uint32_t index = 0; index < SHOP_ITEM_INDICES; index++) {
+        uint8_t *definition = ((GetShopItem_t)game_address(FN_SHOP_ITEM))(index);
+        if (!definition || !is_one_time_item(definition, item_kind(index)))
+            continue;
+        if (is_map(maps, index) != want_maps)
+            continue;
+        if (*(volatile int32_t *)(definition + 292) >= 2)
+            continue;
+        give_item_unlock(component, definition);
+        ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 2, 1);
+        if (*(volatile int32_t *)(definition + 292) == 2)
+            bought++;
+    }
+    if (want_maps && maps && bought > 0)
+        ((UpdateMapStat_t)game_address(FN_UPDATE_MAP_STAT))(maps);
+    return bought;
+}
+
+int game_buy_all_maps(void) { return buy_items(true); }
+int game_buy_all_items(void) { return buy_items(false); }
+
 int game_purchase_all_weapons(void)
 {
     uint8_t *component = shop_component();
@@ -737,12 +854,13 @@ int game_purchase_all_weapons(void)
         uint8_t *definition = ((GetShopItem_t)game_address(FN_SHOP_ITEM))(index);
         if (!definition)
             continue;
-        uint32_t kind = ((ShopItemKind_t)game_address(FN_SHOP_ITEM_KIND))(NULL, index);
+        uint32_t kind = item_kind(index);
         int32_t before = *(volatile int32_t *)(definition + 292);
 
         if (!kind_is_owned_outright(kind)) {
-            /* Buyable in the shop as normal. Undoes 1.0.0/1.0.1 marking these bought. */
-            if (before == 2)
+            /* Stock-type items (syringes, ammo...) must stay buyable: undo 1.0.0/1.0.1
+             * marking them bought. Maps and other one-time items have their own buttons. */
+            if (before == 2 && !is_one_time_item(definition, kind))
                 lower_to_unlocked(definition);
             else if (before < 1)
                 ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 1, 0);
@@ -870,6 +988,10 @@ int game_unlock_everything(void)
     int n = game_purchase_all_weapons();
     if (n > 0) total += n;
     n = game_buy_whole_catalog();
+    if (n > 0) total += n;
+    n = game_buy_all_maps();
+    if (n > 0) total += n;
+    n = game_buy_all_items();
     if (n > 0) total += n;
     n = game_max_all_upgrades();
     if (n > 0) total += n;

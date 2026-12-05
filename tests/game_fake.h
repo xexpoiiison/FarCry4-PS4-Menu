@@ -21,7 +21,7 @@ typedef struct {
     uint32_t weapon_slots;
     int gravity_writes;
     bool reliability, all_weapons, ignore_player, all_skills, free_crafting;
-    int skills_bought, weapons_bought, upgrades_bought, everything;
+    int skills_bought, weapons_bought, upgrades_bought, everything, maps_bought, items_bought;
 } FakeGame;
 
 extern FakeGame fake;

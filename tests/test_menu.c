@@ -209,7 +209,7 @@ static void test_hold_to_confirm(void)
     CHECK(g_state.stack[1].cursor == 1); /* the warning line is skipped */
 
     press(MENU_BTN_UP);
-    CHECK(g_state.stack[1].cursor == 7); /* wraps past the warning */
+    CHECK(g_state.stack[1].cursor == 9); /* wraps past the warning */
     press(MENU_BTN_DOWN);
     CHECK(g_state.stack[1].cursor == 1);
 
@@ -896,6 +896,19 @@ static void test_unlocks(void)
     hold(MENU_BTN_CROSS, MENU_CONFIRM_FRAMES);
     frame(0);
     CHECK(fake.weapons_bought == 1);
+
+    press(MENU_BTN_DOWN);
+    CHECK(strcmp(selected()->label, "Buy All Maps") == 0);
+    hold(MENU_BTN_CROSS, MENU_CONFIRM_FRAMES);
+    frame(0);
+    CHECK(fake.maps_bought == 1);
+    CHECK(strcmp(g_state.status, "Maps: 24 unlocked. Save the game.") == 0);
+
+    press(MENU_BTN_DOWN);
+    CHECK(strcmp(selected()->label, "Buy All Items") == 0);
+    hold(MENU_BTN_CROSS, MENU_CONFIRM_FRAMES);
+    frame(0);
+    CHECK(fake.items_bought == 1);
 
     press(MENU_BTN_DOWN);
     CHECK(strcmp(selected()->label, "Unlock Craftables") == 0);
