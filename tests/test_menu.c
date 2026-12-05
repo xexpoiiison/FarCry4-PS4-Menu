@@ -864,48 +864,76 @@ static void test_movement(void)
 static void test_unlocks(void)
 {
     start();
+    for (int i = 0; i < 60; i++) /* within a second */
+        frame(0);
+    /* The unlocks are on from the start, so they hold without the menu being touched. */
+    CHECK(fake.free_crafting && fake.all_weapons && fake.all_skills && fake.skill_lock_off);
+
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);
     press(MENU_BTN_CROSS); /* Unlocks */
     press(MENU_BTN_UP);
     CHECK(strcmp(selected()->label, "Free crafting") == 0);
-    press(MENU_BTN_CROSS);
+    fake.solo = false; /* the patches come out outside single-player */
     frame(0);
-    CHECK(fake.free_crafting);
-    fake.solo = false; /* the patch comes out outside single-player */
-    frame(0);
-    CHECK(!fake.free_crafting);
+    CHECK(!fake.free_crafting && !fake.all_skills);
     fake.solo = true;
     frame(0);
-    CHECK(fake.free_crafting);
+    CHECK(fake.free_crafting && fake.all_skills && fake.all_weapons);
+
     press(MENU_BTN_CROSS);
     frame(0);
     CHECK(!fake.free_crafting);
-
     press(MENU_BTN_UP);
     CHECK(strcmp(selected()->label, "All weapons") == 0);
     press(MENU_BTN_CROSS);
     frame(0);
-    CHECK(fake.all_weapons);
+    CHECK(!fake.all_weapons);
     press(MENU_BTN_UP);
     CHECK(strcmp(selected()->label, "Unlock all skills") == 0);
     press(MENU_BTN_CROSS);
     frame(0);
+    CHECK(!fake.all_skills && !fake.skill_lock_off);
+
+    press(MENU_BTN_CROSS);
+    frame(0);
     CHECK(fake.all_skills && fake.skill_lock_off);
+}
 
-    fake.solo = false; /* leaving single-player undoes both */
-    frame(0);
-    CHECK(!fake.all_skills);
-    fake.solo = true;
-    frame(0);
-    CHECK(fake.all_skills && fake.all_weapons);
+static void test_settings_file(void)
+{
+    const char *path = "build/test_settings.ini";
+    remove(path);
+    fake_reset();
+    menu_reset_defaults(features_root());
+    /* The first path cannot be written; the second is used instead. */
+    features_init(&g_state, "no_such_dir/x/settings.ini;build/test_settings.ini");
+    const char *notice = features_take_notice();
+    CHECK(notice && strcmp(notice, "Settings file created") == 0);
+    CHECK(features_take_notice() == NULL);
 
-    press(MENU_BTN_CROSS);
+    press(OPEN);
     press(MENU_BTN_DOWN);
-    press(MENU_BTN_CROSS);
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_CROSS); /* Unlocks */
+    press(MENU_BTN_UP);
+    press(MENU_BTN_CROSS); /* Free crafting off */
+    press(OPEN);           /* closing saves at once */
+    CHECK(!g_state.open);
+
+    /* A restart reads it back. */
+    menu_reset_defaults(features_root());
+    features_init(&g_state, "no_such_dir/x/settings.ini;build/test_settings.ini");
+    notice = features_take_notice();
+    CHECK(notice && strncmp(notice, "Settings loaded", 15) == 0);
     frame(0);
-    CHECK(!fake.all_skills && !fake.skill_lock_off && !fake.all_weapons);
+    CHECK(!fake.free_crafting && fake.all_weapons);
+    remove(path);
+
+    menu_reset_defaults(features_root());
+    features_init(&g_state, NULL);
 }
 
 int main(void)
@@ -919,6 +947,7 @@ int main(void)
     test_teleport();
     test_movement();
     test_unlocks();
+    test_settings_file();
     test_tree_is_well_formed();
     test_config_round_trip();
     test_text_output();

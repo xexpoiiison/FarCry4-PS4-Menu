@@ -16,7 +16,8 @@
 #define attr_module_hidden __attribute__((weak)) __attribute__((visibility("hidden")))
 
 #define CONFIG_DIR  "/data/GoldHEN/fc4_menu"
-#define CONFIG_PATH CONFIG_DIR "/settings.ini"
+/* Tried in order; the first that can be read (or, failing that, written) is used. */
+#define CONFIG_PATHS CONFIG_DIR "/settings.ini;/data/fc4_menu_settings.ini;/user/data/fc4_menu_settings.ini"
 #define STICK_CENTER 0x80
 
 /*
@@ -110,6 +111,11 @@ static int32_t pad_read_state_hook(int32_t handle, OrbisPadData *data)
     features_input(buttons, ((float)data->leftStick.x - STICK_CENTER) / 127.0f,
                    ((float)data->leftStick.y - STICK_CENTER) / 127.0f);
     features_tick(&g_menu);
+    if (g_hooked) {
+        const char *notice = features_take_notice();
+        if (notice)
+            render_message("%s", notice);
+    }
 
     MenuTheme theme;
     memset(&theme, 0, sizeof(theme)); /* render.c compares themes byte for byte */
@@ -171,7 +177,8 @@ static void *start_thread(void *unused)
             if (!render_init(g_base))
                 klog("[fc4_menu] in-game drawing off: %s\n", render_status());
             features_set_draw_status(render_status());
-            render_message("FC4 Menu loaded\nPress L3 + R3 to open");
+            const char *notice = features_take_notice();
+            render_message("FC4 Menu loaded\nPress L3 + R3 to open%s%s", notice ? "\n" : "", notice ? notice : "");
             return NULL;
         }
         sceKernelUsleep(START_WAIT_US);
@@ -196,7 +203,7 @@ int32_t attr_public plugin_load(int32_t argc, const char *argv[])
     }
 
     sceKernelMkdir(CONFIG_DIR, 0777);
-    features_init(&g_menu, CONFIG_PATH);
+    features_init(&g_menu, CONFIG_PATHS);
 
     g_base = info.base_address;
     g_stop_start = 0;

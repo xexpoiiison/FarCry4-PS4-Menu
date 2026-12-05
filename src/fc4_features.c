@@ -9,7 +9,8 @@
 
 #define COUNT_OF(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
-#define AUTOSAVE_DELAY_TICKS 120
+#define AUTOSAVE_DELAY_TICKS 20
+#define MAX_CONFIG_PATHS 4
 #define FREEZE_INTERVAL_TICKS 60
 #define TELEPORT_SLOTS 5
 #define REAPPLY_TICKS 60
@@ -18,7 +19,11 @@
 #define STICK_DEADZONE 0.25f
 
 static MenuState *s_state;
-static char s_config_path[256];
+static char s_config_paths[MAX_CONFIG_PATHS][256]; /* where settings may live, in order */
+static int  s_config_path_count;
+static char s_config_path[256];                    /* the one that worked, or "" */
+static char s_notice[MENU_TEXT];                   /* waiting for features_take_notice */
+static bool s_save_failed;
 static char s_message[MENU_TEXT];
 
 /* ---- Values the menu edits ---------------------------------------------- */
@@ -37,9 +42,9 @@ static bool  s_fly;
 static float s_fly_speed = 25.0f;
 static bool  s_no_fall_damage;
 static bool  s_collision_immune;
-static bool  s_skill_lock_off;
-static bool  s_free_crafting;
-static bool  s_all_weapons;
+static bool  s_skill_lock_off = true; /* the unlocks are meant to stay on */
+static bool  s_free_crafting = true;
+static bool  s_all_weapons = true;
 static bool  s_reliability;
 static bool  s_ignore_player;
 static uint32_t s_pad;
@@ -394,13 +399,13 @@ static MenuItem k_unlocks_items[] = {
       .on_activate = max_weapon_slots, .available = solo,
       .help = "Opens every weapon holster without crafting it" },
     { .kind = ITEM_TOGGLE, .label = "Unlock all skills", .key = "unlocks.skill_lock",
-      .toggle = &s_skill_lock_off, .available = solo,
+      .toggle = &s_skill_lock_off, .toggle_default = true, .available = solo,
       .help = "Skips the story and tree locks. You still need skill points." },
     { .kind = ITEM_TOGGLE, .label = "All weapons", .key = "unlocks.all_weapons",
-      .toggle = &s_all_weapons, .available = solo,
+      .toggle = &s_all_weapons, .toggle_default = true, .available = solo,
       .help = "The game's own developer switch for owning every weapon" },
     { .kind = ITEM_TOGGLE, .label = "Free crafting", .key = "unlocks.free_crafting",
-      .toggle = &s_free_crafting, .available = solo,
+      .toggle = &s_free_crafting, .toggle_default = true, .available = solo,
       .help = "Craft any pouch, holster or syringe with no skins or plants" },
 };
 static Menu k_unlocks = { "Unlocks", k_unlocks_items, COUNT_OF(k_unlocks_items) };
@@ -421,21 +426,62 @@ static void apply_rows(const MenuItem *item)
         menu_set_visible_rows(s_state, (int)s_rows);
 }
 
+/* Loads from the first settings file that exists; that file is then the one saved to. */
+static int load_settings(void)
+{
+    for (int i = 0; i < s_config_path_count; i++) {
+        int count = config_load(features_root(), s_config_paths[i]);
+        if (count >= 0) {
+            snprintf(s_config_path, sizeof(s_config_path), "%s", s_config_paths[i]);
+            return count;
+        }
+    }
+    return -1;
+}
+
+/* Saves to the file in use, or else the first place that can be written. */
+static int save_settings(void)
+{
+    if (s_config_path[0]) {
+        int count = config_save(features_root(), s_config_path);
+        if (count >= 0)
+            return count;
+    }
+    for (int i = 0; i < s_config_path_count; i++) {
+        int count = config_save(features_root(), s_config_paths[i]);
+        if (count >= 0) {
+            snprintf(s_config_path, sizeof(s_config_path), "%s", s_config_paths[i]);
+            return count;
+        }
+    }
+    s_config_path[0] = '\0';
+    return -1;
+}
+
+static void autosave(void)
+{
+    s_autosave_ticks = 0;
+    bool ok = save_settings() >= 0;
+    if (!ok && !s_save_failed)
+        snprintf(s_notice, sizeof(s_notice), "FC4 Menu: could not save settings");
+    s_save_failed = !ok;
+}
+
 static const char *save_now(const MenuItem *item)
 {
     (void)item;
-    int count = config_save(features_root(), s_config_path);
+    int count = save_settings();
     if (count < 0)
         snprintf(s_message, sizeof(s_message), "Could not write settings");
     else
-        snprintf(s_message, sizeof(s_message), "Saved %d settings", count);
+        snprintf(s_message, sizeof(s_message), "Saved %d settings to %s", count, s_config_path);
     return s_message;
 }
 
 static const char *load_now(const MenuItem *item)
 {
     (void)item;
-    int count = config_load(features_root(), s_config_path);
+    int count = load_settings();
     if (count < 0)
         snprintf(s_message, sizeof(s_message), "No saved settings yet");
     else
@@ -588,11 +634,33 @@ const char *features_next_layer(MenuState *state, int layers)
 void features_init(MenuState *state, const char *config_path)
 {
     s_state = state;
-    snprintf(s_config_path, sizeof(s_config_path), "%s", config_path ? config_path : "");
+    s_config_path[0] = '\0';
+    s_config_path_count = 0;
+    s_notice[0] = '\0';
+    s_save_failed = false;
+    /* config_path may list several files separated by ';', tried in order. */
+    for (const char *p = config_path; p && *p && s_config_path_count < MAX_CONFIG_PATHS;) {
+        const char *end = strchr(p, ';');
+        size_t length = end ? (size_t)(end - p) : strlen(p);
+        if (length > 0 && length < sizeof(s_config_paths[0])) {
+            memcpy(s_config_paths[s_config_path_count], p, length);
+            s_config_paths[s_config_path_count++][length] = '\0';
+        }
+        p += length + (end ? 1 : 0);
+    }
 
     menu_init(state, &k_root, k_combo_masks[0], (int)s_rows);
-    if (s_config_path[0])
-        config_load(&k_root, s_config_path);
+    if (s_config_path_count > 0) {
+        int count = load_settings();
+        if (count >= 0) {
+            snprintf(s_notice, sizeof(s_notice), "Settings loaded (%d)", count);
+        } else {
+            /* First run: write the defaults now so a path that cannot be saved shows up at once. */
+            count = save_settings();
+            s_save_failed = count < 0;
+            snprintf(s_notice, sizeof(s_notice), "%s", count >= 0 ? "Settings file created" : "Settings can't be saved here!");
+        }
+    }
 
     apply_combo(NULL);
     apply_rows(NULL);
@@ -717,14 +785,18 @@ static void apply_persistent(void)
             s_skill_lock_applied = skill_lock_off;
     }
 
-    if ((in_solo && s_skill_lock_off) != s_skills_patched) {
-        if (game_set_unlock_all_skills(!s_skills_patched))
-            s_skills_patched = !s_skills_patched;
+    /* Code patches: put in or taken out on a change, and checked again every second
+     * while on (only bytes that differ are written). */
+    bool skills = in_solo && s_skill_lock_off;
+    if (skills != s_skills_patched || (skills && reapply)) {
+        if (game_set_unlock_all_skills(skills))
+            s_skills_patched = skills;
     }
 
-    if ((in_solo && s_free_crafting) != s_crafting_patched) {
-        if (game_set_free_crafting(!s_crafting_patched))
-            s_crafting_patched = !s_crafting_patched;
+    bool crafting = in_solo && s_free_crafting;
+    if (crafting != s_crafting_patched || (crafting && reapply)) {
+        if (game_set_free_crafting(crafting))
+            s_crafting_patched = crafting;
     }
 
     apply_cheat(game_set_all_weapons, in_solo && s_all_weapons, reapply, in_solo, &s_weapons_applied);
@@ -758,14 +830,26 @@ void features_tick(MenuState *state)
     /* Show the real clock each time the menu opens, unless the user froze it. */
     if (state->open && !s_was_open && !s_freeze_time)
         read_game_time();
+    bool just_closed = s_was_open && !state->open;
     s_was_open = state->open;
 
     apply_persistent();
 
-    if (menu_take_dirty(state) && s_autosave && s_config_path[0])
+    if (menu_take_dirty(state) && s_autosave && s_config_path_count > 0)
         s_autosave_ticks = AUTOSAVE_DELAY_TICKS;
-    if (s_autosave_ticks > 0 && --s_autosave_ticks == 0)
-        config_save(&k_root, s_config_path);
+    /* Save shortly after a change, and at once when the menu closes. */
+    if (s_autosave_ticks > 0 && (just_closed || --s_autosave_ticks == 0))
+        autosave();
+}
+
+const char *features_take_notice(void)
+{
+    if (!s_notice[0])
+        return NULL;
+    static char taken[MENU_TEXT];
+    snprintf(taken, sizeof(taken), "%s", s_notice);
+    s_notice[0] = '\0';
+    return taken;
 }
 
 bool features_block_sticks(void)

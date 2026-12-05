@@ -38,12 +38,16 @@ void features_set_draw_status(const char *status);
  * seeing the menu. Returns a short status line. */
 const char *features_next_layer(MenuState *state, int layers);
 
-/* Builds the tree, loads saved settings from config_path (if any) and initialises state. */
+/* Builds the tree, loads saved settings and initialises state. config_path lists the
+ * settings files to try, separated by ';' (NULL for none). */
 void features_init(MenuState *state, const char *config_path);
 
 /* The buttons held this sample (MENU_BTN_*) and the left stick (-1..1),
  * before the menu takes them. */
 void features_input(uint32_t buttons, float stick_x, float stick_y);
+
+/* A one-off line for a notification (settings loaded, saving failed), or NULL. */
+const char *features_take_notice(void);
 
 /* Call once per controller sample, after menu_update(). */
 void features_tick(MenuState *state);
