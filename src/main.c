@@ -17,7 +17,8 @@
 
 #define CONFIG_DIR  "/data/GoldHEN/fc4_menu"
 /* Tried in order; the first that can be read (or, failing that, written) is used. */
-#define CONFIG_PATHS CONFIG_DIR "/settings.ini;/data/fc4_menu_settings.ini;/user/data/fc4_menu_settings.ini"
+/* New names in 0.9.8: settings saved by 0.9.4-0.9.7 are left behind on purpose. */
+#define CONFIG_PATHS CONFIG_DIR "/settings_v2.ini;/data/fc4_menu_settings_v2.ini"
 #define STICK_CENTER 0x80
 
 /*
@@ -37,7 +38,7 @@
 attr_public const char *g_pluginName = "fc4_menu";
 attr_public const char *g_pluginDesc = "Far Cry 4 1.08 single-player menu";
 attr_public const char *g_pluginAuth = "XeX Poiiison";
-attr_public uint32_t g_pluginVersion = 0x00000097; /* 0.9.7 */
+attr_public uint32_t g_pluginVersion = 0x00000098; /* 0.9.8 */
 
 typedef int32_t (*PadReadState_t)(int32_t handle, OrbisPadData *data);
 
@@ -111,11 +112,6 @@ static int32_t pad_read_state_hook(int32_t handle, OrbisPadData *data)
     features_input(buttons, ((float)data->leftStick.x - STICK_CENTER) / 127.0f,
                    ((float)data->leftStick.y - STICK_CENTER) / 127.0f);
     features_tick(&g_menu);
-    if (g_hooked) {
-        const char *notice = features_take_notice();
-        if (notice)
-            render_message("%s", notice);
-    }
 
     MenuTheme theme;
     memset(&theme, 0, sizeof(theme)); /* render.c compares themes byte for byte */

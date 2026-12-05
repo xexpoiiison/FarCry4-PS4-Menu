@@ -936,7 +936,7 @@ static void test_settings_file(void)
     /* The first path cannot be written; the second is used instead. */
     features_init(&g_state, "no_such_dir/x/settings.ini;fc4_test_settings.ini");
     const char *notice = features_take_notice();
-    CHECK(notice && strcmp(notice, "Settings file created") == 0);
+    CHECK(notice && strcmp(notice, "No saved settings") == 0);
     CHECK(features_take_notice() == NULL);
 
     press(OPEN);
@@ -946,7 +946,14 @@ static void test_settings_file(void)
     press(MENU_BTN_CROSS); /* Unlocks */
     press(MENU_BTN_UP);
     press(MENU_BTN_CROSS); /* Free crafting on */
-    press(OPEN);           /* closing saves at once */
+    press(MENU_BTN_CIRCLE);
+    press(MENU_BTN_DOWN);
+    press(MENU_BTN_CROSS); /* Settings */
+    for (int i = 0; i < 4; i++)
+        press(MENU_BTN_DOWN);
+    CHECK(strcmp(selected()->label, "Save settings now") == 0);
+    press(MENU_BTN_CROSS);
+    press(OPEN);
     CHECK(!g_state.open);
 
     /* A restart reads it back. */

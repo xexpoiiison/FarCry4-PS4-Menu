@@ -644,7 +644,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.7" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.8" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -711,10 +711,8 @@ void features_init(MenuState *state, const char *config_path)
         if (count >= 0) {
             snprintf(s_notice, sizeof(s_notice), "Settings loaded (%d)", count);
         } else {
-            /* First run: write the defaults now so a path that cannot be saved shows up at once. */
-            count = save_settings();
-            s_save_failed = count < 0;
-            snprintf(s_notice, sizeof(s_notice), "%s", count >= 0 ? "Settings file created" : "Settings can't be saved here!");
+            /* Nothing is written at startup; the file is made on the first save. */
+            snprintf(s_notice, sizeof(s_notice), "No saved settings");
         }
     }
 
