@@ -717,8 +717,15 @@ static bool kind_is_owned_outright(uint32_t kind)
     return kind == 0 || kind == 1 || kind == 6;
 }
 
-static uint32_t item_kind(uint32_t index)
+#define KIND_UNKNOWN 0xFFFFFFFFu
+
+/* The game's kind lookup reads the item's category without checking it exists (it
+ * only ever asks about items on sale), so items with no category are skipped here -
+ * asking about one crashed every button that walks the shop. */
+static uint32_t item_kind(uint8_t *definition, uint32_t index)
 {
+    if (!((ItemCategory_t)game_address(FN_ITEM_CATEGORY))(*(definition + 25)))
+        return KIND_UNKNOWN;
     return ((ShopItemKind_t)game_address(FN_SHOP_ITEM_KIND))(NULL, index);
 }
 
@@ -801,7 +808,7 @@ static int buy_items(bool want_maps)
     int bought = 0;
     for (uint32_t index = 0; index < SHOP_ITEM_INDICES; index++) {
         uint8_t *definition = ((GetShopItem_t)game_address(FN_SHOP_ITEM))(index);
-        if (!definition || !is_one_time_item(definition, item_kind(index)))
+        if (!definition || !is_one_time_item(definition, item_kind(definition, index)))
             continue;
         if (is_map(maps, *(uint16_t *)(definition + 20)) != want_maps)
             continue;
@@ -834,7 +841,9 @@ int game_purchase_all_weapons(void)
         uint8_t *definition = ((GetShopItem_t)game_address(FN_SHOP_ITEM))(index);
         if (!definition)
             continue;
-        uint32_t kind = item_kind(index);
+        uint32_t kind = item_kind(definition, index);
+        if (kind == KIND_UNKNOWN)
+            continue;
         int32_t before = *(volatile int32_t *)(definition + 292);
 
         if (!kind_is_owned_outright(kind)) {
