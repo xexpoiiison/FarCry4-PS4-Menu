@@ -620,11 +620,11 @@ static void test_layout(void)
     CHECK(find_text(&g_list, "About") != NULL);
     CHECK(inside_screen(&g_list));
 
-    /* The selected row gets a rounded accent bar, a little shorter than the row. */
+    /* The selected row gets a flat accent bar, a little shorter than the row. */
     bool highlight = false;
     for (int i = 0; i < g_list.count; i++) {
         const DrawCommand *c = &g_list.commands[i];
-        if (c->kind == DRAW_RECT && c->skew > 0.0f && c->h > metrics.row_height - 4.01f &&
+        if (c->kind == DRAW_RECT && c->skew == 0.0f && c->h > metrics.row_height - 4.01f &&
             c->h < metrics.row_height)
             highlight = true;
     }

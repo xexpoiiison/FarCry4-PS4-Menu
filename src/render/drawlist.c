@@ -9,7 +9,7 @@
 /*
  * The look: a hard-edged field kit. Flat near-black panel with a hard offset
  * shadow, a solid accent header with a condensed title, numbered rows,
- * a slanted selection bar, square check
+ * a flat selection bar, square check
  * boxes, notched sliders, PlayStation button glyphs and an info strip under
  * the panel. Sizes are 1920x1080 pixels at scale 1.
  */
@@ -117,14 +117,6 @@ static DrawCommand *put(Painter *p, DrawKind kind, float x, float y, float w, fl
 static void box(Painter *p, float x, float y, float w, float h, const float color[4])
 {
     put(p, DRAW_RECT, x, y, w, h, color);
-}
-
-static void slanted(Painter *p, float x, float y, float w, float h, float skew,
-                    const float color[4])
-{
-    DrawCommand *command = put(p, DRAW_RECT, x, y, w, h, color);
-    if (command)
-        command->skew = skew;
 }
 
 static void outline(Painter *p, float x, float y, float w, float h, float line,
@@ -499,8 +491,7 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
 
     /* Rows. */
     float list_y = section_y + section_h + 5.0f * s;
-    bool scrolls = view->total > view->row_count && view->row_count > 0;
-    float row_right = right - (scrolls ? 8.0f * s : 0.0f);
+    float row_right = right;
     float cursor = anim->cursor >= 0.0f ? anim->cursor : (float)selected_row;
 
     /* Selection: one flat bar in the accent colour - no slant, no sheen, no pulse.
@@ -508,7 +499,7 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
     if (selected_row >= 0) {
         float by = list_y + cursor * rh + 2.0f * s;
         float bh = rh - 4.0f * s;
-        float sel_w = width - 16.0f * s - (scrolls ? 12.0f * s : 0.0f);
+        float sel_w = width - 16.0f * s;
         box(&p, x0 + 8.0f * s, by, sel_w, bh, a);
     }
 
@@ -629,34 +620,6 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
         }
     }
     p.fade = base_fade;
-
-    /* Scroll rail: one short tick per item down the right edge, like a minimap.
-     * Items on screen are brighter, the rest faint, and the selected item is a
-     * longer accent tick. */
-    if (scrolls) {
-        float area = view->row_count * rh - 10.0f * s;
-        float top = list_y + 5.0f * s;
-        float step = view->total > 1 ? area / (float)(view->total - 1) : 0.0f;
-        int first = selected_row >= 0 ? view->cursor - selected_row : 0;
-        int last = first + view->row_count - 1;
-        float tick_h = (step < 6.0f * s ? step * 0.45f : 2.0f * s);
-        if (tick_h < 1.0f * s)
-            tick_h = 1.0f * s;
-        float shown[4], hidden[4];
-        with_alpha(shown, white, 0.38f);
-        with_alpha(hidden, white, 0.12f);
-        float edge = x1 - 4.0f * s;
-        for (int i = 0; i < view->total; i++) {
-            float ty = top + step * i - tick_h * 0.5f;
-            if (i == view->cursor) {
-                box(&p, edge - 9.0f * s, ty - 0.5f * s, 9.0f * s, tick_h + 1.0f * s, a);
-            } else {
-                bool on_screen = i >= first && i <= last;
-                float w = on_screen ? 5.0f * s : 3.0f * s;
-                box(&p, edge - w, ty, w, tick_h, on_screen ? shown : hidden);
-            }
-        }
-    }
 
     /* Footer: button glyphs, or the result of the last action. */
     float footer_y = y0 + panel_h - footer_h;

@@ -764,19 +764,6 @@ static void lower_to_unlocked(uint8_t *definition)
         *(volatile int32_t *)(found + 32) = 1;
 }
 
-/* Hands out the unlock a shop item carries, like the shop does after a sale. */
-static void give_item_unlock(uint8_t *component, uint8_t *definition)
-{
-    int32_t unlock_id = *(int32_t *)(definition + 92);
-    if (unlock_id == -1)
-        return;
-    uint8_t *entry = find_entry(component, unlock_id);
-    if (entry)
-        buy_entry(component, entry);
-    /* The shop also refreshes an item object for three unlocks; that runs game code
-     * meant for the game's own thread, so it is left to the next load. */
-}
-
 /* The player's map component: lists the shop indices that are maps. */
 static uint8_t *map_component(void)
 {
@@ -789,13 +776,14 @@ static uint8_t *map_component(void)
     return ((GetComponent_t)game_address(FN_GET_COMPONENT))(entity, game_address(PTR_MAP_COMPONENT));
 }
 
-static bool is_map(uint8_t *maps, uint32_t index)
+/* Same test as the shop (0xBF5DC0): the lists hold item keys (definition +20). */
+static bool is_map(uint8_t *maps, uint32_t key)
 {
     for (int list = 0; maps && list < 2; list++) {
         uint32_t *ids = (uint32_t *)read_pointer(maps + 64 + 16 * list);
         uint32_t count = *(uint32_t *)(maps + 72 + 16 * list);
         for (uint32_t i = 0; ids && i < count; i++) {
-            if (ids[i] == index)
+            if (ids[i] == key)
                 return true;
         }
     }
@@ -815,11 +803,13 @@ static int buy_items(bool want_maps)
         uint8_t *definition = ((GetShopItem_t)game_address(FN_SHOP_ITEM))(index);
         if (!definition || !is_one_time_item(definition, item_kind(index)))
             continue;
-        if (is_map(maps, index) != want_maps)
+        if (is_map(maps, *(uint16_t *)(definition + 20)) != want_maps)
             continue;
         if (*(volatile int32_t *)(definition + 292) >= 2)
             continue;
-        give_item_unlock(component, definition);
+        /* Only the saved "bought" state is written, like the weapons button. Handing
+         * out the item's unlock through the purchase path ran game listeners from the
+         * controller thread and crashed. */
         ((SetPossession_t)game_address(FN_SET_POSSESSION))(definition, 2, 1);
         if (*(volatile int32_t *)(definition + 292) == 2)
             bought++;
