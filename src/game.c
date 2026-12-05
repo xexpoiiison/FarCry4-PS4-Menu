@@ -49,14 +49,11 @@
 #define FN_ITEM_CATEGORY         0x18D7810ULL /* (u8 category) -> category object, +16 its name hash */
 #define FN_PLAYER_STATE          0x0FA72E0ULL /* () -> player state component; +8 entity handle */
 #define FN_MAP_COMPONENT_TYPE    0x208F900ULL /* registers the map component type below */
-#define FN_UPDATE_MAP_STAT       0x0BF5CB0ULL /* (map component): recounts bought maps */
 #define PTR_MAP_COMPONENT        0x379C528ULL
-#define PTR_ITEM_REFRESHER       0x371AAD8ULL /* object refreshed when certain unlocks are bought */
 #define PTR_CATEGORY_SYRINGE_A   0x371E1C8ULL /* shop categories bought as stock, not owned: */
 #define PTR_CATEGORY_SYRINGE_B   0x371E1F4ULL
 #define PTR_CATEGORY_STOCK_A     0x371E1CCULL
 #define PTR_CATEGORY_STOCK_B     0x371E1F8ULL
-#define PTR_GAME_FLAGS           0x36C2C30ULL /* +96: the game's singletons are up */
 #define PTR_POSSESSION_ROOT      (0x375EA88ULL + 0x10) /* saved shop states: tree root */
 #define PTR_ENTITY_WORLD         0x36F43F0ULL
 #define PTR_PLAYER_COMPONENT     (0x3799B70ULL + 0x1C)
@@ -101,8 +98,6 @@ typedef void (*ActivateItem_t)(uint8_t *item);
 typedef uint32_t (*ShopItemKind_t)(void *unused, uint32_t index);
 typedef uint8_t *(*ItemCategory_t)(uint32_t category);
 typedef uint8_t *(*PlayerState_t)(void);
-typedef void (*UpdateMapStat_t)(uint8_t *map_component);
-typedef void (*Refresh_t)(uint8_t *object);
 
 typedef struct {
     uint64_t address;
@@ -147,7 +142,6 @@ static const Signature k_signatures[] = {
     { FN_ITEM_CATEGORY,        "554889e541574156534883ec184c8b3d6c8bd901498b07488945e0488d0566aa" },
     { FN_PLAYER_STATE,         "554889e541574156534883ec184c8b3d9c906c02498b07488945e0488d052eb9" },
     { FN_MAP_COMPONENT_TYPE,   "554889e5415741564154534883ec104c8b357a0a5e01498b06488945d84c8d3d" },
-    { FN_UPDATE_MAP_STAT,      "554889e5415741564155415453504989ffe82a439e004889c3488d05d073b102" },
     { FN_SHOP_ITEM_KIND,        "554889e5415741564154534883ec40488b051aa56602488b00488945d889f7e8" },
     { FN_ACTIVATE_ITEM,         "554889e54157415641554154534881ec480100004989ff488b05127aef01488b" },
 };
@@ -779,13 +773,8 @@ static void give_item_unlock(uint8_t *component, uint8_t *definition)
     uint8_t *entry = find_entry(component, unlock_id);
     if (entry)
         buy_entry(component, entry);
-    /* Three unlocks make the game refresh an item object (0x10028B0 does this). */
-    if (unlock_id == 628214513 || unlock_id == -2009335387 || unlock_id == -1733234113) {
-        uint8_t *flags = read_pointer(game_address(PTR_GAME_FLAGS));
-        uint8_t *object = flags && flags[96] ? read_pointer(game_address(PTR_ITEM_REFRESHER)) : NULL;
-        if (object)
-            ((Refresh_t)read_pointer(read_pointer(object) + 344))(object);
-    }
+    /* The shop also refreshes an item object for three unlocks; that runs game code
+     * meant for the game's own thread, so it is left to the next load. */
 }
 
 /* The player's map component: lists the shop indices that are maps. */
@@ -835,8 +824,9 @@ static int buy_items(bool want_maps)
         if (*(volatile int32_t *)(definition + 292) == 2)
             bought++;
     }
-    if (want_maps && maps && bought > 0)
-        ((UpdateMapStat_t)game_address(FN_UPDATE_MAP_STAT))(maps);
+    /* The shop then recounts bought maps (0xBF5CB0), which sets a stat whose
+     * listeners (trophies, HUD) crash when run from the controller thread. The
+     * count is rebuilt from the saved states on the next load. */
     return bought;
 }
 

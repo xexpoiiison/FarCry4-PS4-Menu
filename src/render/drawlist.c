@@ -507,10 +507,12 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
     if (selected_row >= 0) {
         float by = list_y + cursor * rh + 2.0f * s;
         float bh = rh - 4.0f * s;
-        slanted(&p, x0 + 8.0f * s, by, width - 16.0f * s - SKEW * s, bh, SKEW * s, a);
+        /* Narrower when the list scrolls, so the scrollbar has a clear gap. */
+        float sel_w = width - 16.0f * s - SKEW * s - (scrolls ? 10.0f * s : 0.0f);
+        slanted(&p, x0 + 8.0f * s, by, sel_w, bh, SKEW * s, a);
         float sheen[4];
         with_alpha(sheen, white, 0.05f + 0.07f * anim->pulse);
-        slanted(&p, x0 + 8.0f * s + SKEW * s * 0.5f, by, width - 16.0f * s - SKEW * s, bh * 0.45f,
+        slanted(&p, x0 + 8.0f * s + SKEW * s * 0.5f, by, sel_w, bh * 0.45f,
                 SKEW * s * 0.45f, sheen);
     }
 
@@ -632,7 +634,7 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
     }
     p.fade = base_fade;
 
-    /* Scrollbar: a hairline guide with a slim pill that fades down its length. */
+    /* Scrollbar: one solid pill in the accent colour, rounded at both ends. */
     if (scrolls) {
         float area = view->row_count * rh - 8.0f * s;
         float top = list_y + 4.0f * s;
@@ -641,18 +643,12 @@ void draw_layout(const MenuView *view, const MenuTheme *theme, const DrawMetrics
             thumb = 18.0f * s;
         float travel = view->total > 1 ? (area - thumb) * view->cursor / (view->total - 1) : 0.0f;
         float w = 3.0f * s;
-        float sx = x1 - 6.0f * s;
-        float guide[4], head[4], tail[4];
-        with_alpha(guide, white, 0.04f);
-        box(&p, sx + w * 0.5f - 0.5f * s, top, 1.0f * s, area, guide);
-        with_alpha(head, a, 0.95f);
-        with_alpha(tail, a, 0.45f);
-        float ty0 = top + travel;
         float cap = 1.0f * s;
-        /* Rounded ends: one pixel narrower above and below the body. */
-        box(&p, sx + cap, ty0, w - 2.0f * cap, cap, head);
-        vertical(&p, sx, ty0 + cap, w, thumb - 2.0f * cap, head, tail);
-        box(&p, sx + cap, ty0 + thumb - cap, w - 2.0f * cap, cap, tail);
+        float sx = x1 - 6.0f * s;
+        float ty0 = top + travel;
+        box(&p, sx + cap, ty0, w - 2.0f * cap, cap, a);
+        box(&p, sx, ty0 + cap, w, thumb - 2.0f * cap, a);
+        box(&p, sx + cap, ty0 + thumb - cap, w - 2.0f * cap, cap, a);
     }
 
     /* Footer: button glyphs, or the result of the last action. */
