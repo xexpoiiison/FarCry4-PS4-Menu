@@ -531,7 +531,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.1" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.2" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -609,8 +609,14 @@ static void apply_movement(bool in_solo)
                     step[1] = dy / length * (push - length);
                 }
             } else {
+                /* Climbs are stretched too (a little extra), or the longer step
+                 * lands inside the slope or the next stair. Descents are left to
+                 * the game, so the push never goes into the ground. */
+                float dz = p[2] - s_last[2];
                 step[0] = dx * (s_player_speed - 1.0f);
                 step[1] = dy * (s_player_speed - 1.0f);
+                if (dz > 0.0f)
+                    step[2] = dz * s_player_speed;
             }
         }
     }
