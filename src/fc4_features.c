@@ -3,6 +3,7 @@
 #include "game.h"
 #include "menu/config.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -12,6 +13,9 @@
 #define FREEZE_INTERVAL_TICKS 60
 #define TELEPORT_SLOTS 5
 #define REAPPLY_TICKS 60
+#define MOVE_MIN_STEP 0.002f  /* metres per sample */
+#define MOVE_MAX_STEP 0.20f   /* a sprint is about 0.12 */
+#define STICK_DEADZONE 0.25f
 
 static MenuState *s_state;
 static char s_config_path[256];
@@ -30,11 +34,14 @@ static float s_armor = 3.0f;
 static float s_player_speed = 1.0f;
 static int   s_gravity;
 static bool  s_fly;
-static float s_fly_speed = 12.0f;
+static float s_fly_speed = 25.0f;
 static bool  s_no_fall_damage;
 static bool  s_collision_immune;
 static bool  s_skill_lock_off;
 static uint32_t s_pad;
+static float s_stick;
+static float s_last[3];
+static bool  s_have_last;
 
 static float s_speed = 1.0f;
 static float s_time = 12.0f;
@@ -67,7 +74,7 @@ static char  s_draw_status[MENU_TEXT] = "Starting";
 
 /* What has been written to the game, so it can be undone once. */
 static bool s_god_applied, s_ammo_applied, s_speed_applied;
-static bool s_player_speed_applied, s_fall_applied, s_collision_applied;
+static bool s_fall_applied, s_collision_applied, s_skill_lock_applied;
 static int  s_gravity_applied; /* index into k_gravity_values last written */
 static int  s_reapply_ticks;
 static int  s_autosave_ticks;
@@ -197,15 +204,15 @@ static const char *max_weapon_slots(const MenuItem *item)
 
 static MenuItem k_movement_items[] = {
     { .kind = ITEM_SLIDER, .label = "Player speed", .key = "movement.speed", .value = &s_player_speed,
-      .min = 0.5f, .max = 3.0f, .step = 0.1f, .value_default = 1.0f, .format = "%.1fx",
-      .help = "Speeds up your animations: running, climbing, reloading. Square resets." },
+      .min = 1.0f, .max = 5.0f, .step = 0.25f, .value_default = 1.0f, .format = "%.2fx",
+      .help = "How fast you move on foot. Square resets." },
     { .kind = ITEM_LIST, .label = "Gravity", .key = "movement.gravity", .index = &s_gravity,
       .options = k_gravity_options, .option_count = COUNT_OF(k_gravity_options),
       .help = "Jump higher and fall slower. Only affects you." },
     { .kind = ITEM_TOGGLE, .label = "Fly", .key = "movement.fly", .toggle = &s_fly,
-      .help = "Menu closed: hold Cross to rise, Circle to sink. No gravity, no fall damage." },
+      .help = "Push the stick to fly the way you face. Cross rises, Circle sinks." },
     { .kind = ITEM_SLIDER, .label = "Fly speed", .key = "movement.fly_speed", .value = &s_fly_speed,
-      .min = 2.0f, .max = 60.0f, .step = 1.0f, .value_default = 12.0f, .format = "%.0f m/s" },
+      .min = 5.0f, .max = 80.0f, .step = 1.0f, .value_default = 25.0f, .format = "%.0f m/s" },
     { .kind = ITEM_TOGGLE, .label = "No fall damage", .key = "movement.no_fall", .toggle = &s_no_fall_damage },
     { .kind = ITEM_TOGGLE, .label = "Immune to collisions", .key = "movement.collisions",
       .toggle = &s_collision_immune, .help = "The game's own collision immunity flag" },
@@ -368,12 +375,6 @@ static const char *unlock_shop(const MenuItem *item)
     return result(game_unlock_all_shop_items(), "Shop items unlocked");
 }
 
-static void apply_skill_lock(const MenuItem *item)
-{
-    (void)item;
-    game_set_ignore_skill_lock(s_skill_lock_off);
-}
-
 static MenuItem k_unlocks_items[] = {
     { .kind = ITEM_INFO, .label = "These change your save. Back it up first." },
     { .kind = ITEM_ACTION, .label = "Unlock all safe houses", .hold_to_confirm = true,
@@ -383,9 +384,9 @@ static MenuItem k_unlocks_items[] = {
     { .kind = ITEM_ACTION, .label = "Four weapon slots", .hold_to_confirm = true,
       .on_activate = max_weapon_slots, .available = solo,
       .help = "Opens every weapon holster without crafting it" },
-    { .kind = ITEM_TOGGLE, .label = "Skills without prerequisites", .toggle = &s_skill_lock_off,
-      .on_change = apply_skill_lock, .available = solo,
-      .help = "Buy any skill even if the one before it is locked" },
+    { .kind = ITEM_TOGGLE, .label = "Skills without prerequisites", .key = "unlocks.skill_lock",
+      .toggle = &s_skill_lock_off, .available = solo,
+      .help = "Lifts the story locks on skills. You still need skill points." },
 };
 static Menu k_unlocks = { "Unlocks", k_unlocks_items, COUNT_OF(k_unlocks_items) };
 
@@ -530,7 +531,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.0" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.1" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -583,6 +584,53 @@ void features_init(MenuState *state, const char *config_path)
     state->dirty = false;
 }
 
+/* Speed and flying work on the position directly. The game gives no camera
+ * direction, so the direction comes from the step the game itself just moved the
+ * player: that step is stretched on foot, and replaced by a fly-speed step in the
+ * air. Steps longer than a sprint (vehicles, teleports, respawns) are left alone. */
+static void apply_movement(bool in_solo)
+{
+    float p[3];
+    bool active = in_solo && (s_fly || s_player_speed > 1.001f);
+    if (!active || !game_get_position(p)) {
+        s_have_last = false;
+        return;
+    }
+
+    float step[3] = { 0.0f, 0.0f, 0.0f };
+    if (s_have_last) {
+        float dx = p[0] - s_last[0], dy = p[1] - s_last[1];
+        float length = sqrtf(dx * dx + dy * dy);
+        if (length > MOVE_MIN_STEP && length < MOVE_MAX_STEP) {
+            if (s_fly) {
+                float push = s_stick > STICK_DEADZONE ? s_fly_speed / 60.0f * s_stick : 0.0f;
+                if (push > length) {
+                    step[0] = dx / length * (push - length);
+                    step[1] = dy / length * (push - length);
+                }
+            } else {
+                step[0] = dx * (s_player_speed - 1.0f);
+                step[1] = dy * (s_player_speed - 1.0f);
+            }
+        }
+    }
+
+    bool menu_closed = s_state && !s_state->open;
+    if (s_fly && menu_closed) {
+        int climb = ((s_pad & MENU_BTN_CROSS) ? 1 : 0) - ((s_pad & MENU_BTN_CIRCLE) ? 1 : 0);
+        step[2] = (float)climb * s_fly_speed / 60.0f;
+    }
+
+    if (step[0] != 0.0f || step[1] != 0.0f || step[2] != 0.0f) {
+        p[0] += step[0];
+        p[1] += step[1];
+        p[2] += step[2];
+        game_set_position(p);
+    }
+    memcpy(s_last, p, sizeof(p));
+    s_have_last = true;
+}
+
 static void apply_persistent(void)
 {
     bool in_solo = solo();
@@ -613,14 +661,6 @@ static void apply_persistent(void)
     if (reapply)
         s_reapply_ticks = 0;
 
-    float player_speed = in_solo ? s_player_speed : 1.0f;
-    float speed_off = player_speed - 1.0f;
-    bool speed_normal = speed_off < 0.001f && speed_off > -0.001f;
-    if ((!speed_normal && (reapply || !s_player_speed_applied)) || (speed_normal && s_player_speed_applied)) {
-        if (game_set_player_speed(player_speed) || !in_solo)
-            s_player_speed_applied = !speed_normal;
-    }
-
     int gravity = in_solo ? (s_fly ? COUNT_OF(k_gravity_values) - 1 : s_gravity) : 0;
     if (gravity < 0 || gravity >= COUNT_OF(k_gravity_values))
         gravity = 0;
@@ -641,14 +681,13 @@ static void apply_persistent(void)
             s_collision_applied = immune;
     }
 
-    if (in_solo && s_fly && s_state && !s_state->open) {
-        int climb = ((s_pad & MENU_BTN_CROSS) ? 1 : 0) - ((s_pad & MENU_BTN_CIRCLE) ? 1 : 0);
-        float p[3];
-        if (climb && game_get_position(p)) {
-            p[2] += (float)climb * s_fly_speed / 60.0f;
-            game_set_position(p);
-        }
+    bool skill_lock_off = in_solo && s_skill_lock_off;
+    if ((skill_lock_off && (reapply || !s_skill_lock_applied)) || (!skill_lock_off && s_skill_lock_applied)) {
+        if (game_set_ignore_skill_lock(skill_lock_off) || !in_solo)
+            s_skill_lock_applied = skill_lock_off;
     }
+
+    apply_movement(in_solo);
 
     if (in_solo && s_freeze_time) {
         if (++s_freeze_ticks >= FREEZE_INTERVAL_TICKS) {
@@ -660,9 +699,13 @@ static void apply_persistent(void)
     }
 }
 
-void features_input(uint32_t buttons)
+void features_input(uint32_t buttons, float stick_x, float stick_y)
 {
     s_pad = buttons;
+    s_stick = stick_x * stick_x + stick_y * stick_y > 0.0f
+        ? sqrtf(stick_x * stick_x + stick_y * stick_y) : 0.0f;
+    if (s_stick > 1.0f)
+        s_stick = 1.0f;
 }
 
 void features_tick(MenuState *state)

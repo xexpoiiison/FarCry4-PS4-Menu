@@ -36,7 +36,7 @@
 attr_public const char *g_pluginName = "fc4_menu";
 attr_public const char *g_pluginDesc = "Far Cry 4 1.08 single-player menu";
 attr_public const char *g_pluginAuth = "XeX Poiiison";
-attr_public uint32_t g_pluginVersion = 0x00000090; /* 0.9.0 */
+attr_public uint32_t g_pluginVersion = 0x00000091; /* 0.9.1 */
 
 typedef int32_t (*PadReadState_t)(int32_t handle, OrbisPadData *data);
 
@@ -107,7 +107,8 @@ static int32_t pad_read_state_hook(int32_t handle, OrbisPadData *data)
                        g_menu.open ? "opened" : "closed", render_status(), render_layer_count(),
                        (unsigned)frames);
     }
-    features_input(buttons);
+    features_input(buttons, ((float)data->leftStick.x - STICK_CENTER) / 127.0f,
+                   ((float)data->leftStick.y - STICK_CENTER) / 127.0f);
     features_tick(&g_menu);
 
     MenuTheme theme;

@@ -773,6 +773,17 @@ static void test_exchange(void)
     CHECK(front->count == 119);
 }
 
+/* The game moving the player by `step` metres along x each sample. */
+static void walk(float step, uint32_t buttons, float stick, int frames)
+{
+    features_input(buttons, 0.0f, -stick);
+    for (int i = 0; i < frames; i++) {
+        fake.position[0] += step;
+        frame(buttons);
+    }
+    features_input(0, 0.0f, 0.0f);
+}
+
 static void test_movement(void)
 {
     start();
@@ -782,8 +793,21 @@ static void test_movement(void)
     CHECK(strcmp(selected()->label, "Movement") == 0);
     press(MENU_BTN_CROSS);
 
-    press(MENU_BTN_RIGHT); /* Player speed */
-    CHECK(fake.player_speed > 1.09f && fake.player_speed < 1.11f);
+    /* Player speed 2x doubles each step the game takes. */
+    press(MENU_BTN_RIGHT);
+    press(MENU_BTN_RIGHT);
+    press(MENU_BTN_RIGHT);
+    press(MENU_BTN_RIGHT);
+    fake.position[0] = 0.0f;
+    walk(0.1f, 0, 1.0f, 10);
+    CHECK(fake.position[0] > 1.99f && fake.position[0] < 2.01f);
+    fake.teleports = 0;
+    walk(5.0f, 0, 1.0f, 1); /* a teleport-sized jump is left alone */
+    CHECK(fake.teleports == 0);
+    press(MENU_BTN_SQUARE);
+    fake.teleports = 0;
+    walk(0.1f, 0, 1.0f, 10);
+    CHECK(fake.teleports == 0); /* 1x writes nothing */
 
     press(MENU_BTN_DOWN); /* Gravity */
     press(MENU_BTN_RIGHT);
@@ -795,14 +819,20 @@ static void test_movement(void)
     CHECK(fake.gravity == 0.0f);
     CHECK(!fake.fall_damage);
 
-    press(OPEN); /* closed: Cross climbs */
+    press(OPEN); /* closed: Cross climbs at fly speed */
     CHECK(!g_state.open);
     fake.position[2] = 10.0f;
-    features_input(MENU_BTN_CROSS);
-    hold(MENU_BTN_CROSS, 60);
-    features_input(0);
-    frame(0);
-    CHECK(fake.position[2] > 21.9f && fake.position[2] < 22.1f); /* 12 m/s for one second */
+    walk(0.0f, MENU_BTN_CROSS, 0.0f, 60);
+    CHECK(fake.position[2] > 34.9f && fake.position[2] < 35.1f); /* 25 m/s for one second */
+
+    /* A slow drift in the air with the stick pushed becomes fly speed that way. */
+    fake.position[0] = 0.0f;
+    frame(0); /* settle after moving the fake player */
+    walk(0.01f, 0, 1.0f, 60);
+    CHECK(fake.position[0] > 24.9f && fake.position[0] < 25.1f);
+    float x = fake.position[0];
+    walk(0.01f, 0, 0.0f, 10); /* stick released: no push */
+    CHECK(fake.position[0] > x + 0.09f && fake.position[0] < x + 0.11f);
 
     press(OPEN);
     press(MENU_BTN_CROSS); /* Fly off */
@@ -813,19 +843,15 @@ static void test_movement(void)
     press(MENU_BTN_UP);
     press(MENU_BTN_LEFT); /* Gravity: Normal */
     CHECK(fake.gravity == -GAME_GRAVITY);
-    press(MENU_BTN_UP);
-    press(MENU_BTN_SQUARE); /* Player speed reset */
-    CHECK(fake.player_speed == 1.0f);
 
     /* Leaving single-player stops writing. */
-    press(MENU_BTN_RIGHT);
     fake.solo = false;
-    fake.player_speed = 7.0f;
-    hold(0, 61);
-    CHECK(fake.player_speed == 7.0f);
+    fake.teleports = 0;
+    press(MENU_BTN_UP);
+    press(MENU_BTN_RIGHT);
+    walk(0.1f, 0, 1.0f, 10);
+    CHECK(fake.teleports == 0);
     fake.solo = true;
-    hold(0, 61);
-    CHECK(fake.player_speed > 1.09f && fake.player_speed < 1.11f);
     press(MENU_BTN_SQUARE);
 }
 

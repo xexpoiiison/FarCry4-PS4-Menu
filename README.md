@@ -19,8 +19,8 @@ layout and quads on a PC (MSVC).
 
 ```
 Player     God mode (Off / Level 1 / Level 2), Unlimited ammo
-           Movement  player speed 0.5x-3x, gravity (Normal / Low / Moon / Zero), Fly
-                     (hold Cross to rise, Circle to sink), fly speed, no fall damage,
+           Movement  player speed 1x-5x, gravity (Normal / Low / Moon / Zero), Fly
+                     (stick to fly the way you face, Cross up, Circle down), fly speed, no fall damage,
                      immune to collisions
            Rewards   money, XP and skill points: pick an amount, then Give
            Supplies  medkits and armor: pick an amount, then Give
@@ -125,7 +125,7 @@ AddressSanitizer and UndefinedBehaviorSanitizer.
 - [ ] Money, XP and skill points (these call game functions from the controller thread, so watch for crashes)
 - [ ] Medkits and armor
 - [ ] Save a slot, walk away, Teleport back
-- [ ] Player speed 2x: does running get faster, or only the animations?
+- [ ] Player speed 2x and 5x on foot; check vehicles are not affected
 - [ ] Gravity Low and Moon: jump; then Normal and check jumps are normal again
 - [ ] Fly: hold Cross and Circle with the menu closed; turn it off in the air and land
 - [ ] No fall damage: jump from a cliff

@@ -29,6 +29,12 @@
 #define FN_SET_IGNORE_SKILL_LOCK 0x18F8EE0ULL
 #define FN_SET_WEAPON_SLOTS      0x1907E40ULL
 #define FN_SET_IMMUNE_COLLISIONS 0x18F0840ULL
+#define FN_ENTITY_LOOKUP         0x1D698B0ULL /* (handle **out, world *, uint64 id) */
+#define FN_PLAYER_COMPONENT_TYPE 0x20345E0ULL /* registers the type below */
+#define FN_GET_COMPONENT         0x661DE0ULL  /* (entity *, type *) */
+#define FN_RELEASE_HANDLE        0x518730ULL
+#define PTR_ENTITY_WORLD         0x36F43F0ULL
+#define PTR_PLAYER_COMPONENT     (0x3799B70ULL + 0x1C)
 
 #define PTR_PLAYER_LIST          0x36F7550ULL
 #define PTR_GAME_ROOT            0x3753C80ULL
@@ -53,6 +59,10 @@ typedef void (*SetAnimSpeed_t)(uint64_t *entity_id, float scale);
 typedef void (*SetEntityFlag_t)(uint64_t *entity_id, uint8_t enabled);
 typedef void (*SetIgnoreSkillLock_t)(uint8_t enabled);
 typedef void (*SetWeaponSlots_t)(uint64_t *entity_id, uint32_t count);
+typedef void (*EntityLookup_t)(uint8_t **handle, void *world, uint64_t entity_id);
+typedef void (*RegisterType_t)(void);
+typedef uint8_t *(*GetComponent_t)(uint8_t *entity, void *type);
+typedef void (*ReleaseHandle_t)(uint8_t *handle);
 
 typedef struct {
     uint64_t address;
@@ -82,6 +92,10 @@ static const Signature k_signatures[] = {
     { FN_SET_IGNORE_SKILL_LOCK, "488d05499ddc01488b0831c080796000740a488d05e7c8e101488b004885c074" },
     { FN_SET_WEAPON_SLOTS,      "554889e5415741564154534883ec104189f64c8b253785d601498b0424488945" },
     { FN_SET_IMMUNE_COLLISIONS, "554889e5415741564154534883ec104189f64c8b2537fbd701498b0424488945" },
+    { FN_ENTITY_LOOKUP,         "554889e5415741564154534883ec104989d64889f34989ff4c8b25c16a900149" },
+    { FN_PLAYER_COMPONENT_TYPE, "554889e5415741564154534883ec104c8b359abd6301498b06488945d84c8d3d" },
+    { FN_GET_COMPONENT,         "554889e54157415641554154534883ec184989f54989fe488b0592e50003488b" },
+    { FN_RELEASE_HANDLE,        "554889e553504889fb4885db74164889dfe8eafdffff4889df4883c4085b5de9" },
 };
 
 static uint64_t g_base;
@@ -396,6 +410,33 @@ bool game_set_weapon_slots(uint32_t count)
     if (!local_player(&id) || count < 1 || count > 4)
         return false;
 
-    ((SetWeaponSlots_t)game_address(FN_SET_WEAPON_SLOTS))(&id, count);
-    return true;
+    /* The game clamps the count to a cap (+360 of the inventory) that only the
+     * holster upgrades raise, so the cap goes up first. The inventory is found the
+     * way SetNumberOfWeaponSlots finds it. */
+    uint8_t *handle = NULL;
+    void *world = *(void **)game_address(PTR_ENTITY_WORLD);
+    ((EntityLookup_t)game_address(FN_ENTITY_LOOKUP))(&handle, world, id);
+    if (!handle)
+        return false;
+
+    bool raised = false;
+    uint8_t *entity = read_pointer(handle + 0x10);
+    if (entity) {
+        ((RegisterType_t)game_address(FN_PLAYER_COMPONENT_TYPE))();
+        uint8_t *component = ((GetComponent_t)game_address(FN_GET_COMPONENT))(
+            entity, game_address(PTR_PLAYER_COMPONENT));
+        uint8_t *base = component ? read_pointer(component + 0x70) : NULL;
+        if (base) {
+            volatile uint32_t *cap = (volatile uint32_t *)(base + 0x10C8 + 360);
+            if (*cap < count)
+                *cap = count;
+            raised = true;
+        }
+    }
+    if (--*(volatile int32_t *)(handle + 8) == 0)
+        ((ReleaseHandle_t)game_address(FN_RELEASE_HANDLE))(handle);
+
+    if (raised)
+        ((SetWeaponSlots_t)game_address(FN_SET_WEAPON_SLOTS))(&id, count);
+    return raised;
 }
