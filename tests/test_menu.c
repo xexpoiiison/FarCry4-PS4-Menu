@@ -866,8 +866,8 @@ static void test_unlocks(void)
     start();
     for (int i = 0; i < 60; i++) /* within a second */
         frame(0);
-    /* Free crafting is on from the start; the rest are one-shot buttons. */
-    CHECK(fake.free_crafting && !fake.all_weapons && !fake.all_skills);
+    /* Free crafting and the 0.9.4 skill and weapon cheats are on from the start. */
+    CHECK(fake.free_crafting && fake.all_weapons && fake.all_skills && fake.skill_lock_off);
 
     press(MENU_BTN_DOWN);
     press(MENU_BTN_DOWN);

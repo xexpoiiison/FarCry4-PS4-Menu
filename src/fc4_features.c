@@ -42,9 +42,9 @@ static bool  s_fly;
 static float s_fly_speed = 25.0f;
 static bool  s_no_fall_damage;
 static bool  s_collision_immune;
-static bool  s_skill_lock_off; /* set by the unlock buttons for the session */
+static bool  s_skill_lock_off = true; /* always on, as in 0.9.4: saves made with it expect it */
 static bool  s_free_crafting = true;
-static bool  s_all_weapons;
+static bool  s_all_weapons = true;  /* same */
 static bool  s_reliability;
 static bool  s_ignore_player;
 static uint32_t s_pad;
@@ -637,7 +637,7 @@ static void describe_session(const MenuItem *item, char *out, size_t size)
 }
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.5" },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 0.9.6" },
     { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
     { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
@@ -679,7 +679,8 @@ const char *features_next_layer(MenuState *state, int layers)
 void features_init(MenuState *state, const char *config_path)
 {
     s_state = state;
-    s_skill_lock_off = false;
+    s_skill_lock_off = true;
+    s_all_weapons = true;
     s_config_path[0] = '\0';
     s_config_path_count = 0;
     s_notice[0] = '\0';
