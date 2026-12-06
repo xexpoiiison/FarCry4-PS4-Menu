@@ -1,4 +1,4 @@
-# Far Cry 4 PS4 Menu
+# Golden Path
 
 A GoldHEN plugin with a single-player mod menu for Far Cry 4 on a jailbroken PS4, **update 1.08**.
 
@@ -64,7 +64,7 @@ to also center the sticks.
 /data/GoldHEN/plugins/fc4_menu.sprx
 ```
 
-3. Enable the plugin loader in GoldHEN and start the game. "FC4 Menu loaded" shows at launch.
+3. Enable the plugin loader in GoldHEN and start the game. "Golden Path loaded" shows at launch.
 
 The plugin checks the game's code against update 1.08 and does nothing on any other version.
 

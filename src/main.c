@@ -31,10 +31,10 @@
 #define START_ATTEMPTS     240     /* two minutes */
 #define START_WAIT_US      500000
 
-attr_public const char *g_pluginName = "fc4_menu";
-attr_public const char *g_pluginDesc = "Far Cry 4 1.08 single-player menu";
+attr_public const char *g_pluginName = "Golden Path";
+attr_public const char *g_pluginDesc = "Golden Path: Far Cry 4 1.08 single-player menu";
 attr_public const char *g_pluginAuth = "XeX Poiiison";
-attr_public uint32_t g_pluginVersion = 0x00000111; /* 1.1.1 */
+attr_public uint32_t g_pluginVersion = 0x00000112; /* 1.1.2 */
 
 typedef int32_t (*PadReadState_t)(int32_t handle, OrbisPadData *data);
 
@@ -149,13 +149,13 @@ static void *start_thread(void *unused)
         if (hook_pad(g_base)) {
             g_hooked = 1;
             render_init(g_base);
-            render_message("FC4 Menu loaded\nPress L3 + R3 to open");
+            render_message("Golden Path loaded\nPress L3 + R3 to open");
             return NULL;
         }
         sceKernelUsleep(START_WAIT_US);
     }
     if (!g_stop_start)
-        render_message("FC4 Menu: could not hook the controller");
+        render_message("Golden Path: could not hook the controller");
     return NULL;
 }
 
@@ -167,7 +167,7 @@ int32_t attr_public plugin_load(int32_t argc, const char *argv[])
     }
 
     if (!game_init(info.base_address)) {
-        render_message("FC4 Menu: this game build is not supported (needs 1.08)");
+        render_message("Golden Path: this game build is not supported (needs 1.08)");
         return 0;
     }
 
@@ -176,7 +176,7 @@ int32_t attr_public plugin_load(int32_t argc, const char *argv[])
     g_base = info.base_address;
     g_stop_start = 0;
     if (scePthreadCreate(&g_start_thread, NULL, start_thread, NULL, "fc4_menu_start") != 0)
-        render_message("FC4 Menu: could not start");
+        render_message("Golden Path: could not start");
     return 0;
 }
 

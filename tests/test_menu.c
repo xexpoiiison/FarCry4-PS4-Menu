@@ -101,7 +101,7 @@ static void test_navigation(void)
 
     MenuView view;
     menu_build_view(&g_state, &view);
-    CHECK(strcmp(view.path, "FC4 Menu > Player") == 0);
+    CHECK(strcmp(view.path, "Golden Path > Player") == 0);
     CHECK(view.rows[0].selected);
 
     press(MENU_BTN_DOWN);
@@ -369,7 +369,7 @@ static void test_text_output(void)
 
     char text[1024];
     render_view_text(&view, text, sizeof(text));
-    CHECK(strstr(text, "FC4 Menu  (1/6)") != NULL);
+    CHECK(strstr(text, "Golden Path  (1/6)") != NULL);
     CHECK(strstr(text, "> Player >") != NULL);
     CHECK(strstr(text, "  World >") != NULL);
 
@@ -574,7 +574,7 @@ static void test_layout(void)
     draw_layout(&view, &theme, &metrics, NULL, &g_list);
     CHECK(g_list.visible);
     CHECK(g_list.count > 10 && g_list.count <= DRAW_MAX_COMMANDS);
-    CHECK(find_text(&g_list, "FC4 MENU") != NULL);
+    CHECK(find_text(&g_list, "GOLDEN PATH") != NULL);
     CHECK(find_text(&g_list, "01 / 06") != NULL);
     CHECK(find_text(&g_list, "Player") != NULL);
     CHECK(find_text(&g_list, "About") != NULL);

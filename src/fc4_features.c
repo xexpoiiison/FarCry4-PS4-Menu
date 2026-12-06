@@ -569,7 +569,7 @@ static Menu k_settings = { "Settings", k_settings_items, COUNT_OF(k_settings_ite
 /* ---- About and root ----------------------------------------------------- */
 
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 1.1.1" },
+    { .kind = ITEM_INFO, .label = "Golden Path 1.1.2" },
     { .kind = ITEM_INFO, .label = "For Far Cry 4 (PS4) update 1.08" },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
     { .kind = ITEM_INFO, .label = "Square: reset item   L2/R2: page" },
@@ -584,7 +584,7 @@ static MenuItem k_root_items[] = {
     { .kind = ITEM_SUBMENU, .label = "Settings", .submenu = &k_settings },
     { .kind = ITEM_SUBMENU, .label = "About", .submenu = &k_about },
 };
-static Menu k_root = { "FC4 Menu", k_root_items, COUNT_OF(k_root_items) };
+static Menu k_root = { "Golden Path", k_root_items, COUNT_OF(k_root_items) };
 
 Menu *features_root(void)
 {

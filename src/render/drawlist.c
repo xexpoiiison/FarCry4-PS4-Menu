@@ -34,7 +34,7 @@
 #define TITLE_SCALE   0.68f
 #define CAPS_TRACKING 1.4f
 
-#define DRAW_TITLE  "FC4 MENU"
+#define DRAW_TITLE  "GOLDEN PATH"
 #define DRAW_CREDIT "XEX POIIISON"
 
 typedef struct {
