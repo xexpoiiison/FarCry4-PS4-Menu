@@ -245,7 +245,7 @@ int main(int argc, char **argv)
     const char *folder = argc > 1 ? argv[1] : ".";
     fake_reset();
     menu_reset_defaults(features_root());
-    features_init(&g_state, NULL);
+    features_init(&g_state);
     press(MENU_BTN_L3 | MENU_BTN_R3);
 
     press(MENU_BTN_DOWN);

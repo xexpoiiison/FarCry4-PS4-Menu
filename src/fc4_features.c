@@ -1,7 +1,6 @@
 /* The menu tree, the settings it saves, and what each item does in the game. */
 #include "fc4_features.h"
 #include "game.h"
-#include "menu/config.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -9,8 +8,6 @@
 
 #define COUNT_OF(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
-#define AUTOSAVE_DELAY_TICKS 20
-#define MAX_CONFIG_PATHS 4
 #define FREEZE_INTERVAL_TICKS 60
 #define TELEPORT_SLOTS 5
 #define REAPPLY_TICKS 60
@@ -24,11 +21,6 @@
 #define STICK_DEADZONE 0.25f
 
 static MenuState *s_state;
-static char s_config_paths[MAX_CONFIG_PATHS][256]; /* where settings may live, in order */
-static int  s_config_path_count;
-static char s_config_path[256];                    /* the one that worked, or "" */
-static char s_notice[MENU_TEXT];                   /* waiting for features_take_notice */
-static bool s_save_failed;
 static char s_message[MENU_TEXT];
 
 /* ---- Values the menu edits ---------------------------------------------- */
@@ -69,7 +61,6 @@ static bool  s_saved_used[TELEPORT_SLOTS];
 static int   s_combo;
 static float s_rows = 8.0f;
 static bool  s_block_sticks;
-static bool  s_autosave = true;
 
 static int   s_accent;
 static float s_custom_r = 255.0f, s_custom_g = 255.0f, s_custom_b = 255.0f;
@@ -77,14 +68,7 @@ static float s_opacity = 85.0f;
 static float s_pos_x = 66.0f, s_pos_y = 10.0f;
 static float s_scale = 100.0f;
 
-static int   s_renderer = RENDER_GAME;
-static int   s_coords = COORDS_1080P;
-static int   s_layer;
 static bool  s_backgrounds = true;
-static float s_text_size = 100.0f;
-static float s_row_height = 36.0f;
-static float s_text_offset = 0.0f;
-static char  s_draw_status[MENU_TEXT] = "Starting";
 
 /* What has been written to the game, so it can be undone once. */
 static bool s_god_applied, s_ammo_applied, s_speed_applied;
@@ -92,7 +76,6 @@ static bool s_fall_applied, s_collision_applied, s_skill_lock_applied, s_skills_
 static bool s_weapons_applied, s_reliability_applied, s_ignore_applied;
 static int  s_gravity_applied; /* index into k_gravity_values last written */
 static int  s_reapply_ticks;
-static int  s_autosave_ticks;
 static int  s_freeze_ticks;
 static bool s_was_open;
 
@@ -291,7 +274,7 @@ static MenuItem k_player_items[] = {
     { .kind = ITEM_TOGGLE, .label = "Guns never jam", .key = "player.reliability",
       .toggle = &s_reliability },
     { .kind = ITEM_TOGGLE, .label = "Enemies ignore you", .key = "player.ignore",
-      .toggle = &s_ignore_player, .help = "The game's own developer switch" },
+      .toggle = &s_ignore_player, .help = "Enemies do not react to you" },
     { .kind = ITEM_SUBMENU, .label = "Movement", .submenu = &k_movement,
       .help = "Speed, gravity and flying" },
     { .kind = ITEM_SUBMENU, .label = "Rewards", .submenu = &k_rewards,
@@ -535,47 +518,6 @@ static void apply_rows(const MenuItem *item)
         menu_set_visible_rows(s_state, (int)s_rows);
 }
 
-/* Loads from the first settings file that exists; that file is then the one saved to. */
-static int load_settings(void)
-{
-    for (int i = 0; i < s_config_path_count; i++) {
-        int count = config_load(features_root(), s_config_paths[i]);
-        if (count >= 0) {
-            snprintf(s_config_path, sizeof(s_config_path), "%s", s_config_paths[i]);
-            return count;
-        }
-    }
-    return -1;
-}
-
-/* Saves to the file in use, or else the first place that can be written. */
-static int save_settings(void)
-{
-    if (s_config_path[0]) {
-        int count = config_save(features_root(), s_config_path);
-        if (count >= 0)
-            return count;
-    }
-    for (int i = 0; i < s_config_path_count; i++) {
-        int count = config_save(features_root(), s_config_paths[i]);
-        if (count >= 0) {
-            snprintf(s_config_path, sizeof(s_config_path), "%s", s_config_paths[i]);
-            return count;
-        }
-    }
-    s_config_path[0] = '\0';
-    return -1;
-}
-
-static void autosave(void)
-{
-    s_autosave_ticks = 0;
-    bool ok = save_settings() >= 0;
-    if (!ok && !s_save_failed)
-        snprintf(s_notice, sizeof(s_notice), "FC4 Menu: could not save settings");
-    s_save_failed = !ok;
-}
-
 static const char *reset_all(const MenuItem *item)
 {
     (void)item;
@@ -586,6 +528,8 @@ static const char *reset_all(const MenuItem *item)
 }
 
 static MenuItem k_theme_items[] = {
+    { .kind = ITEM_TOGGLE, .label = "Panel background", .key = "theme.backgrounds",
+      .toggle = &s_backgrounds, .toggle_default = true },
     { .kind = ITEM_LIST, .label = "Accent color", .key = "theme.accent", .index = &s_accent,
       .options = k_accent_names, .option_count = COUNT_OF(k_accent_names) },
     { .kind = ITEM_SLIDER, .label = "Custom red", .key = "theme.red", .value = &s_custom_r,
@@ -615,52 +559,8 @@ static MenuItem k_controls_items[] = {
 };
 static Menu k_controls = { "Controls", k_controls_items, COUNT_OF(k_controls_items) };
 
-static const char *const k_renderer_names[] = { "Game + notifications", "Game only", "Notifications only" };
-
-static const char *const k_coords_names[] = { "1920 x 1080", "1280 x 720", "0 to 1", "Twips" };
-static const char *const k_layer_names[HUD_LAYERS] = { "1", "2", "3", "4", "5", "6", "7", "8" };
-
-static void describe_draw_status(const MenuItem *item, char *out, size_t size)
-{
-    (void)item;
-    snprintf(out, size, "%s", s_draw_status);
-}
-
-void features_set_draw_status(const char *status)
-{
-    snprintf(s_draw_status, sizeof(s_draw_status), "%s", status ? status : "");
-    if (s_state)
-        s_state->revision++;
-}
-
-static MenuItem k_display_items[] = {
-    { .kind = ITEM_INFO, .label = "In-game drawing", .describe = describe_draw_status },
-    { .kind = ITEM_LIST, .label = "Draw with", .key = "display.draw_with", .index = &s_renderer,
-      .options = k_renderer_names, .option_count = COUNT_OF(k_renderer_names),
-      .index_default = RENDER_GAME,
-      .help = "Notifications only if the panel never shows" },
-    { .kind = ITEM_LIST, .label = "HUD layer", .key = "display.layer", .index = &s_layer,
-      .options = k_layer_names, .option_count = COUNT_OF(k_layer_names),
-      .help = "Touchpad also steps through the layers" },
-    { .kind = ITEM_LIST, .label = "Coordinates", .key = "display.coords", .index = &s_coords,
-      .options = k_coords_names, .option_count = COUNT_OF(k_coords_names),
-      .help = "Pick the one that puts the menu where it should be" },
-    { .kind = ITEM_TOGGLE, .label = "Panel background", .key = "display.backgrounds",
-      .toggle = &s_backgrounds, .toggle_default = true },
-    { .kind = ITEM_SLIDER, .label = "Text size", .key = "display.text_size", .value = &s_text_size,
-      .min = 70, .max = 150, .step = 5, .value_default = 100, .format = "%.0f%%",
-      .help = "Size of the menu's text" },
-    { .kind = ITEM_SLIDER, .label = "Row height", .key = "display.row_h", .value = &s_row_height,
-      .min = 20, .max = 56, .step = 1, .value_default = 36, .format = "%.0f px" },
-    { .kind = ITEM_SLIDER, .label = "Text offset", .key = "display.text_offset", .value = &s_text_offset,
-      .min = -20, .max = 20, .step = 1, .value_default = 0, .format = "%+.0f px",
-      .help = "Moves text up or down inside each row" },
-};
-static Menu k_display = { "Display", k_display_items, COUNT_OF(k_display_items) };
-
 static MenuItem k_settings_items[] = {
     { .kind = ITEM_SUBMENU, .label = "Appearance", .submenu = &k_theme },
-    { .kind = ITEM_SUBMENU, .label = "Display", .submenu = &k_display },
     { .kind = ITEM_SUBMENU, .label = "Controls", .submenu = &k_controls },
     { .kind = ITEM_ACTION, .label = "Reset everything", .hold_to_confirm = true, .on_activate = reset_all },
 };
@@ -668,16 +568,9 @@ static Menu k_settings = { "Settings", k_settings_items, COUNT_OF(k_settings_ite
 
 /* ---- About and root ----------------------------------------------------- */
 
-static void describe_session(const MenuItem *item, char *out, size_t size)
-{
-    (void)item;
-    snprintf(out, size, "%s", solo() ? "Single-player" : "Not in a solo game");
-}
-
 static MenuItem k_about_items[] = {
-    { .kind = ITEM_INFO, .label = "FC4 Menu 1.1.0" },
-    { .kind = ITEM_INFO, .label = "Game build: 1.08 (checked at start)" },
-    { .kind = ITEM_INFO, .label = "Session", .describe = describe_session },
+    { .kind = ITEM_INFO, .label = "FC4 Menu 1.1.1" },
+    { .kind = ITEM_INFO, .label = "For Far Cry 4 (PS4) update 1.08" },
     { .kind = ITEM_INFO, .label = "Circle: back   Triangle: main menu" },
     { .kind = ITEM_INFO, .label = "Square: reset item   L2/R2: page" },
 };
@@ -700,52 +593,14 @@ Menu *features_root(void)
 
 /* ---- Lifetime ----------------------------------------------------------- */
 
-const char *features_next_layer(MenuState *state, int layers)
-{
-    static char message[64];
-    if (layers < 1)
-        layers = 1;
-    if (layers > HUD_LAYERS)
-        layers = HUD_LAYERS;
-    s_layer = (s_layer + 1) % layers;
-    state->revision++;
-    state->dirty = true;
-    snprintf(message, sizeof(message), "FC4 Menu: HUD layer %d of %d", s_layer + 1, layers);
-    return message;
-}
-
-void features_init(MenuState *state, const char *config_path)
+void features_init(MenuState *state)
 {
     s_state = state;
     s_skill_lock_off = false;
     s_all_weapons = false;
     s_free_crafting = false;
     s_solo_ticks = 0;
-    s_config_path[0] = '\0';
-    s_config_path_count = 0;
-    s_notice[0] = '\0';
-    s_save_failed = false;
-    /* config_path may list several files separated by ';', tried in order. */
-    for (const char *p = config_path; p && *p && s_config_path_count < MAX_CONFIG_PATHS;) {
-        const char *end = strchr(p, ';');
-        size_t length = end ? (size_t)(end - p) : strlen(p);
-        if (length > 0 && length < sizeof(s_config_paths[0])) {
-            memcpy(s_config_paths[s_config_path_count], p, length);
-            s_config_paths[s_config_path_count++][length] = '\0';
-        }
-        p += length + (end ? 1 : 0);
-    }
-
     menu_init(state, &k_root, k_combo_masks[0], (int)s_rows);
-    if (s_config_path_count > 0) {
-        int count = load_settings();
-        if (count >= 0) {
-            snprintf(s_notice, sizeof(s_notice), "Settings loaded (%d)", count);
-        } else {
-            /* Nothing is written at startup; the file is made on the first save. */
-            snprintf(s_notice, sizeof(s_notice), "No saved settings");
-        }
-    }
 
     apply_combo(NULL);
     apply_rows(NULL);
@@ -919,26 +774,10 @@ void features_tick(MenuState *state)
     /* Show the real clock each time the menu opens, unless the user froze it. */
     if (state->open && !s_was_open && !s_freeze_time)
         read_game_time();
-    bool just_closed = s_was_open && !state->open;
     s_was_open = state->open;
 
     apply_persistent();
-
-    if (menu_take_dirty(state) && s_autosave && s_config_path_count > 0)
-        s_autosave_ticks = AUTOSAVE_DELAY_TICKS;
-    /* Save shortly after a change, and at once when the menu closes. */
-    if (s_autosave_ticks > 0 && (just_closed || --s_autosave_ticks == 0))
-        autosave();
-}
-
-const char *features_take_notice(void)
-{
-    if (!s_notice[0])
-        return NULL;
-    static char taken[MENU_TEXT];
-    snprintf(taken, sizeof(taken), "%s", s_notice);
-    s_notice[0] = '\0';
-    return taken;
+    menu_take_dirty(state);
 }
 
 bool features_block_sticks(void)
@@ -975,11 +814,11 @@ void features_theme(MenuTheme *theme)
     theme->y = s_pos_y / 100.0f;
     theme->scale = s_scale / 100.0f;
 
-    theme->renderer = s_renderer;
-    theme->coords = s_coords;
-    theme->layer = s_layer;
+    theme->renderer = RENDER_GAME;
+    theme->coords = COORDS_1080P;
+    theme->layer = 0;
     theme->backgrounds = s_backgrounds;
-    theme->text_scale = s_text_size / 100.0f;
-    theme->row_height = s_row_height;
-    theme->text_offset_y = s_text_offset;
+    theme->text_scale = 1.0f;
+    theme->row_height = 36.0f;
+    theme->text_offset_y = 0.0f;
 }

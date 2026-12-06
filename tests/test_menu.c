@@ -1,6 +1,5 @@
-/* Host tests for the menu engine, the menu tree, config files and text output. */
+/* Host tests for the menu engine, the menu tree and text output. */
 #include "../src/fc4_features.h"
-#include "../src/menu/config.h"
 #include "../src/menu/menu.h"
 #include "../src/render/anim.h"
 #include "../src/render/drawlist.h"
@@ -62,7 +61,7 @@ static void start(void)
 {
     fake_reset();
     menu_reset_defaults(features_root());
-    features_init(&g_state, NULL);
+    features_init(&g_state);
     press(OPEN);
     CHECK(g_state.open);
 }
@@ -71,7 +70,7 @@ static void test_open_and_suppression(void)
 {
     fake_reset();
     menu_reset_defaults(features_root());
-    features_init(&g_state, NULL);
+    features_init(&g_state);
 
     frame(MENU_BTN_L3);
     CHECK(!g_state.open);
@@ -249,7 +248,7 @@ static void test_time_of_day(void)
 {
     fake_reset();
     menu_reset_defaults(features_root());
-    features_init(&g_state, NULL);
+    features_init(&g_state);
     fake.hour = 9;
     fake.minute = 30;
     press(OPEN); /* opening reads the game clock */
@@ -362,44 +361,6 @@ static void test_tree_is_well_formed(void)
     CHECK(tree.count >= 15);
 }
 
-static void test_config_round_trip(void)
-{
-    start();
-    press(MENU_BTN_CROSS);
-    press(MENU_BTN_LEFT); /* God mode -> Level 2 */
-    press(MENU_BTN_DOWN);
-    press(MENU_BTN_CROSS); /* Unlimited ammo on */
-    press(MENU_BTN_TRIANGLE);
-
-    const char *path = "test_settings.ini";
-    int saved = config_save(features_root(), path);
-    CHECK(saved >= 15);
-
-    menu_reset_defaults(features_root());
-    MenuItem *god = &features_root()->items[0].submenu->items[0];
-    MenuItem *ammo = &features_root()->items[0].submenu->items[1];
-    CHECK(*god->index == 0);
-    CHECK(!*ammo->toggle);
-
-    int loaded = config_load(features_root(), path);
-    CHECK(loaded == saved);
-    CHECK(*god->index == 2);
-    CHECK(*ammo->toggle);
-
-    /* Junk lines and bad values are ignored, never applied. */
-    FILE *file = fopen(path, "w");
-    fprintf(file, "garbage\nplayer.god_mode=Level 9\nplayer.unlimited_ammo=7\nworld.speed=999\n\n# c\n");
-    fclose(file);
-    CHECK(config_load(features_root(), path) == 1); /* only the clamped speed */
-    CHECK(*god->index == 2);
-    MenuItem *speed = &features_root()->items[1].submenu->items[0];
-    CHECK(*speed->value == speed->max);
-
-    remove(path);
-    CHECK(config_load(features_root(), path) == -1);
-    menu_reset_defaults(features_root());
-}
-
 static void test_text_output(void)
 {
     start();
@@ -484,25 +445,6 @@ static bool inside_screen(const DrawList *list)
 }
 
 static DrawList g_list;
-
-static void test_next_layer(void)
-{
-    start();
-    MenuTheme theme;
-    features_theme(&theme);
-    int layer = theme.layer;
-    const char *message = features_next_layer(&g_state, 3);
-    CHECK(strstr(message, "of 3") != NULL);
-    features_theme(&theme);
-    CHECK(theme.layer == (layer + 1) % 3);
-    features_next_layer(&g_state, 3);
-    features_next_layer(&g_state, 3);
-    features_theme(&theme);
-    CHECK(theme.layer == layer);
-    features_next_layer(&g_state, 0); /* no layers seen yet: stays on the first */
-    features_theme(&theme);
-    CHECK(theme.layer == 0);
-}
 
 static QuadList g_quads;
 
@@ -969,11 +911,9 @@ int main(void)
     test_movement();
     test_unlocks();
     test_tree_is_well_formed();
-    test_config_round_trip();
     test_text_output();
     test_visible_rows();
     test_layout();
-    test_next_layer();
     test_quads();
     test_animation();
     test_fit_text();

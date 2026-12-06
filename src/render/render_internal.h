@@ -14,5 +14,3 @@ void notify_send(const char *text);
 /* In-game backend: the game's HUD (FireUI) renderer, render_hud.c. */
 bool hud_init(uint64_t base_address, DrawExchange *exchange, const char **status);
 void hud_shutdown(void);
-int hud_layer_count(void);
-void hud_counters(uint32_t *frames, uint32_t *drawn);

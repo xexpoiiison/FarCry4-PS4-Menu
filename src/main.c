@@ -15,7 +15,6 @@
 #define attr_public __attribute__((visibility("default")))
 #define attr_module_hidden __attribute__((weak)) __attribute__((visibility("hidden")))
 
-/* Tried in order; the first that can be read (or, failing that, written) is used. */
 #define STICK_CENTER 0x80
 
 /*
@@ -35,7 +34,7 @@
 attr_public const char *g_pluginName = "fc4_menu";
 attr_public const char *g_pluginDesc = "Far Cry 4 1.08 single-player menu";
 attr_public const char *g_pluginAuth = "XeX Poiiison";
-attr_public uint32_t g_pluginVersion = 0x00000110; /* 1.1.0 */
+attr_public uint32_t g_pluginVersion = 0x00000111; /* 1.1.1 */
 
 typedef int32_t (*PadReadState_t)(int32_t handle, OrbisPadData *data);
 
@@ -45,7 +44,6 @@ static int g_hooked;
 static uint64_t g_base;
 static OrbisPthread g_start_thread;
 static volatile int g_stop_start;
-static uint32_t g_last_buttons;
 static MenuState g_menu;
 
 static const struct {
@@ -87,17 +85,8 @@ static int32_t pad_read_state_hook(int32_t handle, OrbisPadData *data)
         return result;
 
     uint32_t buttons = to_menu_buttons(data->buttons);
-    bool was_open = g_menu.open;
     bool consumed = menu_update(&g_menu, buttons);
 
-    uint32_t pressed = buttons & ~g_last_buttons;
-    g_last_buttons = buttons;
-    if (was_open && g_menu.open && pressed == MENU_BTN_TOUCHPAD && buttons == MENU_BTN_TOUCHPAD) {
-        uint32_t frames, drawn;
-        const char *layer = features_next_layer(&g_menu, render_layer_count());
-        render_counters(&frames, &drawn);
-        render_message("%s\nframe hook %u, drawn %u", layer, (unsigned)frames, (unsigned)drawn);
-    }
     features_input(buttons, ((float)data->leftStick.x - STICK_CENTER) / 127.0f,
                    ((float)data->leftStick.y - STICK_CENTER) / 127.0f);
     features_tick(&g_menu);
@@ -159,11 +148,8 @@ static void *start_thread(void *unused)
     for (int attempt = 0; attempt < START_ATTEMPTS && !g_stop_start; attempt++) {
         if (hook_pad(g_base)) {
             g_hooked = 1;
-            if (!render_init(g_base))
-                klog("[fc4_menu] in-game drawing off: %s\n", render_status());
-            features_set_draw_status(render_status());
-            const char *notice = features_take_notice();
-            render_message("FC4 Menu loaded\nPress L3 + R3 to open%s%s", notice ? "\n" : "", notice ? notice : "");
+            render_init(g_base);
+            render_message("FC4 Menu loaded\nPress L3 + R3 to open");
             return NULL;
         }
         sceKernelUsleep(START_WAIT_US);
@@ -177,17 +163,15 @@ int32_t attr_public plugin_load(int32_t argc, const char *argv[])
 {
     struct proc_info info;
     if (sys_sdk_proc_info(&info) != 0) {
-        klog("[fc4_menu] could not read process info\n");
         return 0;
     }
 
     if (!game_init(info.base_address)) {
-        klog("[fc4_menu] unsupported eboot: title %s version %s\n", info.titleid, info.version);
         render_message("FC4 Menu: this game build is not supported (needs 1.08)");
         return 0;
     }
 
-    features_init(&g_menu, NULL); /* no settings file: everything starts off */
+    features_init(&g_menu); /* no settings file: everything starts off */
 
     g_base = info.base_address;
     g_stop_start = 0;

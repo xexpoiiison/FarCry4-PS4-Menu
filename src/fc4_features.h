@@ -6,10 +6,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Where the menu is drawn (Settings > Display > Draw with). */
+/* Where the menu is drawn. */
 enum { RENDER_BOTH, RENDER_GAME, RENDER_NOTIFY };
 
-/* Units of the HUD layer the menu draws into (Settings > Display > Coordinates). */
+/* Units of the HUD layer the menu draws into. */
 enum { COORDS_1080P, COORDS_720P, COORDS_UNIT, COORDS_TWIPS };
 
 /* How many of the game's HUD layers the menu can pick from. */
@@ -30,24 +30,12 @@ typedef struct {
     float text_offset_y;
 } MenuTheme;
 
-/* Shown under Settings > Display, e.g. "Ready" or why in-game drawing is off. */
-void features_set_draw_status(const char *status);
-
-/* Touchpad while the menu is open: moves the menu to the next of the HUD layers
- * the game has drawn so far (layers > 0), so the right one can be found without
- * seeing the menu. Returns a short status line. */
-const char *features_next_layer(MenuState *state, int layers);
-
-/* Builds the tree, loads saved settings and initialises state. config_path lists the
- * settings files to try, separated by ';' (NULL for none). */
-void features_init(MenuState *state, const char *config_path);
+/* Builds the tree and initialises state. Nothing is loaded: everything starts off. */
+void features_init(MenuState *state);
 
 /* The buttons held this sample (MENU_BTN_*) and the left stick (-1..1),
  * before the menu takes them. */
 void features_input(uint32_t buttons, float stick_x, float stick_y);
-
-/* A one-off line for a notification (settings loaded, saving failed), or NULL. */
-const char *features_take_notice(void);
 
 /* Call once per controller sample, after menu_update(). */
 void features_tick(MenuState *state);

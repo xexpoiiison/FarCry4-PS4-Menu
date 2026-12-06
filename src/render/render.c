@@ -32,18 +32,6 @@ void render_shutdown(void)
     g_engine_ready = false;
 }
 
-void render_counters(uint32_t *frames, uint32_t *drawn)
-{
-    *frames = *drawn = 0;
-    if (g_engine_ready)
-        hud_counters(frames, drawn);
-}
-
-int render_layer_count(void)
-{
-    return g_engine_ready ? hud_layer_count() : 0;
-}
-
 const char *render_status(void)
 {
     return g_status;

@@ -74,7 +74,6 @@ static bool g_installed;
 
 static void *volatile g_layers[HUD_LAYERS]; /* renderers in the order they first drew */
 static volatile uint32_t g_layer_count;
-static volatile uint32_t g_frames, g_drawn;
 static uint32_t g_drawing;
 
 static QuadList g_quads;
@@ -171,7 +170,6 @@ static void draw_quads(void *self)
 
 static void draw_menu(void *self)
 {
-    __atomic_fetch_add(&g_frames, 1, __ATOMIC_RELAXED);
     int layer = layer_index(self);
 
     if (!*(void **)((uint8_t *)self + OFFSET_PRIMITIVES))
@@ -185,7 +183,6 @@ static void draw_menu(void *self)
         scale_for(list->coords, &sx, &sy);
         quads_build(list, sx, sy, &g_quads);
         draw_quads(self);
-        __atomic_fetch_add(&g_drawn, 1, __ATOMIC_RELAXED);
     }
 
     __atomic_store_n(&g_drawing, 0, __ATOMIC_RELEASE);
@@ -259,15 +256,4 @@ void hud_shutdown(void)
         g_classes[i].slot = NULL;
     }
     g_installed = false;
-}
-
-int hud_layer_count(void)
-{
-    return (int)__atomic_load_n(&g_layer_count, __ATOMIC_ACQUIRE);
-}
-
-void hud_counters(uint32_t *frames, uint32_t *drawn)
-{
-    *frames = g_frames;
-    *drawn = g_drawn;
 }
