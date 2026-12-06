@@ -1,6 +1,6 @@
-# make       builds bin/fc4_menu.prx (Linux, clang, ld.lld, OpenOrbis, GoldHEN Plugins SDK)
+# make       builds bin/golden_path.prx (Linux, clang, ld.lld, OpenOrbis, GoldHEN Plugins SDK)
 # make test  builds and runs the host tests with the system C compiler
-TARGET    := fc4_menu
+TARGET    := golden_path
 BUILD     := build
 BIN       := bin
 

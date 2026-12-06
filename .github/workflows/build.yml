@@ -45,7 +45,7 @@ jobs:
 
       - name: List the plugin's imports
         run: |
-          llvm-readelf --dyn-syms build/fc4_menu.elf | awk '$7 == "UND" && $8 != "" {print $8}' | sort -u | tee build/imports.txt
+          llvm-readelf --dyn-syms build/golden_path.elf | awk '$7 == "UND" && $8 != "" {print $8}' | sort -u | tee build/imports.txt
 
       - name: Check imports load on the console
         run: |
@@ -57,9 +57,9 @@ jobs:
       - name: Upload plugin
         uses: actions/upload-artifact@v4
         with:
-          name: fc4_menu
+          name: golden_path
           path: |
-            bin/fc4_menu.sprx
-            bin/fc4_menu.prx
+            bin/golden_path.sprx
+            bin/golden_path.prx
             build/imports.txt
           if-no-files-found: error

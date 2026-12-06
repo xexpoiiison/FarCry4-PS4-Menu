@@ -56,12 +56,12 @@ to also center the sticks.
 
 ## Install
 
-1. Copy `fc4_menu.sprx` to `/data/GoldHEN/plugins/` on the console.
+1. Copy `golden_path.sprx` to `/data/GoldHEN/plugins/` on the console.
 2. Add it to `/data/GoldHEN/plugins.ini` under your game's title ID:
 
 ```ini
 [CUSAxxxxx]
-/data/GoldHEN/plugins/fc4_menu.sprx
+/data/GoldHEN/plugins/golden_path.sprx
 ```
 
 3. Enable the plugin loader in GoldHEN and start the game. "Golden Path loaded" shows at launch.
@@ -74,7 +74,7 @@ GitHub Actions builds every push and runs the host tests with gcc and clang unde
 AddressSanitizer and UndefinedBehaviorSanitizer.
 
 - `make test` runs the host tests with any C compiler (`HOST_CC=gcc` or `clang`).
-- `make` builds `bin/fc4_menu.prx` and `bin/fc4_menu.sprx` on Linux. Set `OO_PS4_TOOLCHAIN` and
+- `make` builds `bin/golden_path.prx` and `bin/golden_path.sprx` on Linux. Set `OO_PS4_TOOLCHAIN` and
   `GOLDHEN_SDK` first, and build the SDK.
 
 | Folder | What it holds |

@@ -175,7 +175,7 @@ int32_t attr_public plugin_load(int32_t argc, const char *argv[])
 
     g_base = info.base_address;
     g_stop_start = 0;
-    if (scePthreadCreate(&g_start_thread, NULL, start_thread, NULL, "fc4_menu_start") != 0)
+    if (scePthreadCreate(&g_start_thread, NULL, start_thread, NULL, "golden_path_start") != 0)
         render_message("Golden Path: could not start");
     return 0;
 }
